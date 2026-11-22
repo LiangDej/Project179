@@ -2,6 +2,12 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [Unreleased]
+
+### Docs
+- **`GarminRawData/tools/flow.html` → v3:** the system diagram still showed the pre-v1.8 architecture (`config.py VDOT 38`, no data files). Now shows the single-source data files (`athlete.json`, `races.json`, `training_plan.json`) feeding `config.py`, plus `jd_rules.py`, `readiness.py`, `race_registry.py`, `activity_loader.py` and `cross_training_all.json`; `post_race_updater` now points at `athlete.json`. No literal VDOT value in the diagram.
+- **`GarminRawData/TRAINING_PLAN_METHODOLOGY.md`:** was describing `PHASE_PRESCRIPTIONS` in `config.py` and history-only volume. Now documents the two layers (agreed plan file vs history-based fallback), the JD limits table incl. `long_rule: "marathon"` (≤150 min), readiness/taper tiers/post-race recovery, and venue labels. No personal numbers.
+
 ## [1.8.2] — 2026-11-20
 
 ### Changed

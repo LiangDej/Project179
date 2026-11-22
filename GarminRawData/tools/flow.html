@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<title>PROJECT 179 — System Flow v2</title>
+<title>PROJECT 179 — System Flow v3</title>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -24,8 +24,8 @@
 </head>
 <body>
 
-<h1>🏃 PROJECT 179 — System Flow v2</h1>
-<p class="sub">Updated · race_predictor: training estimate + breakthrough (quality-lap pace, Ely heat-adj, TM excluded) — vdot_estimator merged v1.7</p>
+<h1>🏃 PROJECT 179 — System Flow v3</h1>
+<p class="sub">v1.8.2 · single-source data files (athlete / races / training_plan) → config.py derives zones &amp; paces · jd_rules (JD limits) · readiness engine (readiness + taper + post-race recovery)</p>
 
 <div class="wrap">
 <div class="mermaid">
@@ -43,12 +43,26 @@ flowchart LR
   RAW["📦 running_activities_all.json\n🔴 Raw — Never Modified"]:::raw
 
   %% ── CONFIG ────────────────────────
-  CONFIG["⚙️ config.py\nVDOT 38 · HR Zones\nPaces · Phases\n🔴 Protected"]:::config
+  CONFIG["⚙️ config.py\nderives HR zones · paces (from VDOT)\nphases · nutrition · baselines\n🔴 Protected"]:::config
+
+  %% ── SINGLE-SOURCE DATA (edit these, not code) ──
+  subgraph SSOT["📂 Single-Source Data — แก้ที่นี่"]
+    direction TB
+    ATH["📒 athlete.json\nVDOT · LTHR · RHR · MHR\nnutrition · form baselines\nvenue · injury watch"]:::ssot
+    RACES["🏁 races.json\nrace date · goals · tier\ncourse · weather"]:::ssot
+    PLAN["🗓️ training_plan.json\nphases · weekly_km · long_rule\nworkout specs"]:::ssot
+  end
+  RR["race_registry.py\nrace loader"]:::shared
+  XT["📦 cross_training_all.json\nelliptical · bike · swim"]:::raw
+
 
   %% ── SHARED MODULES (NEW) ──────────
   subgraph SHARED["📐 Shared Modules"]
     direction TB
-    VDOTMATH["vdot_math.py\nJD Formula\ncompute_vdot()\npredict_race_time()"]:::shared
+    VDOTMATH["vdot_math.py\nJD Formula\ncompute_vdot() · jd_paces()"]:::shared
+    JD["jd_rules.py\nE/M/T/I/R · long-run caps\nworkout rendering"]:::shared
+    RDY["readiness.py\nreadiness · taper tiers A/B/C\npost-race recovery"]:::shared
+    AL["activity_loader.py\nruns + cross-training merge"]:::shared
     TMMODEL["treadmill_pace_model.py\nTM HR Anchors\ninfer_pace_from_hr()"]:::shared
   end
 
@@ -102,7 +116,7 @@ flowchart LR
   %% ── POST RACE ─────────────────────
   subgraph RP["🏁 Race Pipeline"]
     direction TB
-    PRU["post_race_updater.py\nVDOT → config.py"]:::tool
+    PRU["post_race_updater.py\nVDOT → athlete.json (--apply)"]:::tool
     PSA_R["post_session_analyzer.py\n--update-log"]:::tool
     VE_R["race_predictor.py"]:::tool
     SS_R["skill_sync.py"]:::tool
@@ -181,7 +195,8 @@ flowchart LR
 
   %% Race
   RACE --> RP
-  PRU -->|apply| CONFIG --> O4
+  PRU -->|--apply| ATH
+  ATH --> CONFIG --> O4
   RAW & LC --> PSA_R
   PSA_R --> SMASTER
   VE_R --> SS_R --> SKILL
@@ -207,11 +222,23 @@ flowchart LR
   VDOTMATH -.->|compute_vdot| VE_R
   VDOTMATH -.->|compute_vdot| PRU
 
+  %% Single-source data + v1.8 shared modules
+  ATH --> CONFIG
+  PLAN --> CONFIG
+  RACES --> RR
+  RR -.->|active race · tier| TP & RPP & TAP & PRU
+  JD -.->|JD caps · render| SP & TP & GWP
+  RDY -.->|readiness · taper · recovery| DB & TAP & SP
+  RAW --> AL
+  XT --> AL
+  AL -.->|runs + cross-training| TL & WLR & IR
+
   %% Styles
   classDef ext      fill:#1f3a5f,stroke:#58a6ff,color:#cae4ff
   classDef cache    fill:#1f2d1f,stroke:#3fb950,color:#9be9a8
   classDef raw      fill:#2d1f1f,stroke:#f85149,color:#ffa198
   classDef config   fill:#3d2b00,stroke:#e3b341,color:#f0c040
+  classDef ssot     fill:#10261a,stroke:#3fb950,color:#7ee787
   classDef shared   fill:#2b2040,stroke:#bc8cff,color:#e0c8ff
   classDef master   fill:#25183d,stroke:#bc8cff,color:#d2a8ff
   classDef sessions fill:#1a2535,stroke:#388bfd,color:#79c0ff
@@ -222,6 +249,7 @@ flowchart LR
   classDef analysis fill:#1a1f30,stroke:#6e7681,color:#8b949e
   classDef output   fill:#0d2010,stroke:#3fb950,color:#56d364
 
+  style SSOT    fill:#0f2016,stroke:#3fb950,color:#3fb950
   style SHARED  fill:#1a1530,stroke:#bc8cff,color:#bc8cff
   style SCRIPTS fill:#1e1a00,stroke:#e3b341,color:#e3b341
   style MP      fill:#121e12,stroke:#3fb950,color:#3fb950
@@ -238,6 +266,7 @@ flowchart LR
   <div class="li"><div class="dot" style="background:#f85149"></div>Raw (ห้ามแก้)</div>
   <div class="li"><div class="dot" style="background:#e3b341"></div>Bash Trigger</div>
   <div class="li"><div class="dot" style="background:#f0a500"></div>Universal Entry</div>
+  <div class="li"><div class="dot" style="background:#3fb950"></div>Single-source data (แก้ที่นี่ ไม่แก้โค้ด)</div>
   <div class="li"><div class="dot" style="background:#bc8cff"></div>Shared Module / sessions_master</div>
   <div class="li"><div class="dot" style="background:#388bfd"></div>quality-log view</div>
   <div class="li"><div class="dot" style="background:#56d364"></div>Output / Skill</div>
