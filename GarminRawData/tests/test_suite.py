@@ -310,6 +310,19 @@ def unit_p4_environmental_and_registry():
     # Weather adjuster pacing helpers
     check("weather_adjuster: parse_pace 5:20 to seconds", wa.parse_pace("5:20") == 320.0)
     check("weather_adjuster: fmt_pace 320s to string", wa.fmt_pace(320.0) == "5:20/km")
+    # v1.8.5: start time comes from races.json, not a fixed 03:30
+    import race_registry as _rr
+    _starts = {k: r.get("start_time") for k, r in _rr.load_races().items() if r.get("start_time")}
+    check("v1.8.5 weather_adjuster: race start time read from races.json",
+          bool(_starts) and all(wa._race_start(k) == v for k, v in _starts.items()), str(_starts))
+    check("v1.8.5 weather_adjuster: unknown race → no invented start time", wa._race_start("__none__") is None)
+    import subprocess as _sp
+    _k = next(iter(_starts), None)
+    if _k:
+        _o = _sp.run([sys.executable, str(TOOLS / "weather_adjuster.py"), "--race", _k, "--manual"],
+                     capture_output=True, text=True, cwd=str(TOOLS)).stdout
+        check("v1.8.5 weather_adjuster CLI header shows the race's own start time",
+              f"Time: {_starts[_k]}" in _o, _o[:200])
 
     # Heat acclimation TRIMP & WBGT weighting
     check("heat_acclimation: WBGT < 21 has multiplier 1.0", ha.wbgt_multiplier(20.0) == 1.0)

@@ -79,6 +79,18 @@ RACE_LOCATIONS = {
 }
 
 
+def _race_start(race: str) -> str | None:
+    """Race start time HH:MM from races.json (start_time), None if not set.
+    v1.8.5: --time used to default to a fixed 03:30 for EVERY race, so the
+    header, the forecast slot and the heat model used the wrong hour for any
+    race that does not start at 03:30 (e.g. Berlin 08:45, Dongtan 05:00)."""
+    try:
+        from race_registry import load_races
+        return (load_races().get(race) or {}).get("start_time") or None
+    except Exception:
+        return None
+
+
 def _loc(race: str) -> dict:
     """Location from races.json; lat/lon None when the race has none."""
     return RACE_LOCATIONS.get(race) or {"name": race, "lat": None, "lon": None, "tz_offset": 7}
@@ -430,7 +442,8 @@ def main():
         sys.exit(1)
     parser.add_argument("--race", default=_wd, choices=_wc)
     parser.add_argument("--date", default=None, help="YYYY-MM-DD")
-    parser.add_argument("--time", default="03:30", help="HH:MM race start")
+    parser.add_argument("--time", default=None,
+                        help="HH:MM race start (default: races.json start_time)")
     parser.add_argument("--manual", action="store_true")
     parser.add_argument("--temp",     type=float, default=27.0)
     parser.add_argument("--humidity", type=float, default=80.0)
@@ -441,6 +454,11 @@ def main():
     parser.add_argument("--forecast", action="store_true",
                         help="Show 3-day lookahead at race-time (uses 5-day API)")
     args = parser.parse_args()
+
+    args.time = args.time or _race_start(args.race)
+    if not args.time:
+        print(f"❌ ไม่มีเวลาปล่อยตัวของ {args.race} — ใส่ start_time ใน races.json หรือระบุ --time HH:MM")
+        sys.exit(1)
 
     if args.forecast:
         forecast_lookahead(args.race, args.time, args.base_pace, days=3)

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [1.8.5] — 2026-12-03
+
+### Fixed
+- **`weather_adjuster` used a fixed 03:30 start time for every race.** Why: `--time` defaulted to the literal `"03:30"` (the Bangsaen/Sponsor start), not the race's own `start_time` in `races.json`. Every race starting at another hour (Berlin 08:45, Dongtan 05:00, Rama 8 03:45) showed the wrong time in the header. In `--forecast` mode it also picked the wrong forecast hour for the race. Now `--time` defaults to `races.json` `start_time`. If a race has none, the tool asks for `--time` instead of inventing one.
+
+### Prevention
+- `test_suite`: 3 checks (every race's start time is read from races.json, no start time is invented for an unknown race, the CLI header shows the race's own time).
+
 ## [1.8.4] — 2026-12-03
 
 ### Added
