@@ -674,5 +674,35 @@ class TestVdotDisclaimerRule(unittest.TestCase):
         self.assertEqual(len(result), 2)
 
 
+class TestQualityFloors(unittest.TestCase):
+    """v1.8.3 — personal per-session floors on top of the JD caps."""
+    PACE_T = (300, 310)   # synthetic sec/km, test-only
+    FLOORS = {"T_min_minutes": 30, "I_km": 5.0, "R_km": 3.2}
+
+    def setUp(self):
+        import jd_rules
+        self.jd = jd_rules
+
+    def test_no_floors_is_plain_jd(self):
+        self.assertEqual(self.jd.quality_cap_km("I", 40), 3.2)
+        self.assertEqual(self.jd.quality_cap_km("R", 40), 2.0)
+
+    def test_floor_lifts_cap(self):
+        self.assertEqual(self.jd.quality_cap_km("I", 40, floors=self.FLOORS), 5.0)
+        t_min = self.jd.quality_cap_km("T", 40, self.PACE_T, self.FLOORS) * 305 / 60
+        self.assertGreaterEqual(t_min, 29.5)   # cap rounded to 0.1 km
+
+    def test_floor_respects_absolute_cap(self):
+        self.assertEqual(self.jd.quality_cap_km("I", 40, floors={"I_km": 20}), 10.0)
+
+    def test_floor_ignored_for_unknown_kind_or_missing_pace(self):
+        self.assertIsNone(self.jd.personal_floor_km("X", self.FLOORS))
+        self.assertIsNone(self.jd.personal_floor_km("T", self.FLOORS, None))
+
+    def test_check_quality_no_false_warning_at_floor(self):
+        self.assertIsNone(self.jd.check_quality("I", 5.0, 40, floors=self.FLOORS))
+        self.assertIsNotNone(self.jd.check_quality("I", 5.0, 40))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

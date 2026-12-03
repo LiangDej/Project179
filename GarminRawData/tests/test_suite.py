@@ -921,6 +921,25 @@ def v18_tests():
                           config.VDOT_PACES, config.HR_ZONE_BOUNDS)
     check("JD: render caps I reps to the weekly limit (40 km → 3 × 1 km)", r["workout"].startswith("3×") and r["capped"])
     check("JD: I/R prescribed by pace, HR only as ceiling for T/M", "คุมด้วย pace" in r["workout"])
+    # ── Personal quality floors (v1.8.3) ──
+    _fl = {"T_min_minutes": 30, "I_km": 5.0, "R_km": 3.2}
+    _T = config.VDOT_PACES["T"]
+    check("floors: none given = JD caps unchanged",
+          jd.quality_cap_km("I", 40, floors=None) == jd.quality_cap_km("I", 40) == 3.2
+          and jd.render_quality({"type": "I", "rep_km": 1.0, "reps": 6}, 40, config.VDOT_PACES,
+                                config.HR_ZONE_BOUNDS)["workout"].startswith("3×"))
+    check("floors: lift I/R/T caps at low volume (I ≥5 km, R ≥3.2 km, T ≥30 min)",
+          jd.quality_cap_km("I", 40, floors=_fl) == 5.0 and jd.quality_cap_km("R", 40, floors=_fl) == 3.2
+          and jd.quality_cap_km("T", 40, _T, _fl) * jd.mid(_T) / 60 >= 29.5)   # cap rounded to 0.1 km
+    check("floors: never above JD absolute caps (I 10 km, R 8 km)",
+          jd.quality_cap_km("I", 40, floors={"I_km": 15}) == 10.0
+          and jd.quality_cap_km("R", 40, floors={"R_km": 12}) == 8.0)
+    _r8 = jd.render_quality({"type": "T", "rep_min": 8, "reps": 4}, 40, config.VDOT_PACES,
+                            config.HR_ZONE_BOUNDS, _fl)
+    check("floors: T 4×8 min fits a 30-min floor (one extra rep ≤10 % over, not 3×8 = 24 min)",
+          _r8["workout"].startswith("4×8min"))
+    check("floors: config reads athlete.json quality_floors (or None)",
+          config.QUALITY_FLOORS is None or isinstance(config.QUALITY_FLOORS, dict))
     _wq = tp.week_plan(_d(2027, 3, 8))
     _cap, _ = jd.long_run_cap(_wq["km_target"], config.VDOT_PACES["E"])
     check("JD: planner never prescribes a long run above the cap (outside taper)",

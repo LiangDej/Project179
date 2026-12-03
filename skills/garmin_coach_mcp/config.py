@@ -118,6 +118,12 @@ VDOT_PACES = _jd_paces(ATHLETE["vdot"])
 VDOT_PACES.update({k: tuple(v) for k, v in _AJ.get("pace_overrides_sec", {}).items()
                    if not k.startswith("_")})
 
+# Personal per-session quality floors (v1.8.3) — athlete.json quality_floors
+# {"T_min_minutes", "I_km", "R_km"}; lift the JD %-of-week cap (never above
+# JD's absolute caps). Missing/empty → None → JD rules only.
+QUALITY_FLOORS = {k: v for k, v in _AJ.get("quality_floors", {}).items()
+                  if not k.startswith("_") and v} or None
+
 # ---------------------------------------------------------------------------
 # Nutrition — product numbers + per-session protocol, all from athlete.json.
 # No product fallbacks: a missing value is None and the tool asks for it
@@ -216,7 +222,7 @@ def render_prescription(phase_key: str, weekly_km=None, presc_map=None) -> dict:
     for slot in ("quality1", "quality2"):
         spec = src.get(slot)
         if spec:
-            r = _render_quality(spec, weekly_km, VDOT_PACES, HR_ZONE_BOUNDS)
+            r = _render_quality(spec, weekly_km, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS)
             r["spec"] = spec
             out[slot] = r
     lg = src.get("long", {})

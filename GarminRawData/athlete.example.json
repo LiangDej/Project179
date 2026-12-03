@@ -131,5 +131,11 @@
     "long_with_m": "outdoor",
     "quality": "outdoor"
   },
-  "injury_watch": []
+  "injury_watch": [],
+  "quality_floors": {
+    "T_min_minutes": null,
+    "I_km": null,
+    "R_km": null,
+    "_note": "Optional personal per-session minimums that lift the JD %-of-week cap (never above JD's absolute caps: I 10 km, R 8 km). Leave null to use JD rules only."
+  }
 }

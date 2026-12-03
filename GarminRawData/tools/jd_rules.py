@@ -21,6 +21,13 @@ JD limits (Daniels' Running Formula, 3rd ed., ch. 4):
       ≤ 150 min only, no %-of-week cap.
 T/I/R are prescribed by PACE (HR lags in 3–5 min reps and wrist HR can lock
 onto cadence); HR is shown only as a ceiling.
+
+Personal floors (v1.8.3, optional): athlete.json "quality_floors"
+{"T_min_minutes", "I_km", "R_km"} lift the %-of-week cap for an athlete who
+has already handled more per session at low weekly volume. They never lift a
+cap above JD's absolute limit (I 10 km, R 8 km). No floors = JD rules only.
+When whole reps would land below the session minimum (JD's 20-min tempo or a
+personal floor), one more rep is allowed if it overshoots the cap by ≤10 %.
 """
 from __future__ import annotations
 
@@ -34,6 +41,7 @@ QUALITY_CAP = {            # kind: (fraction of weekly km, absolute km cap or No
     "R": (0.05, 8.0),
 }
 T_MIN_MINUTES = 20        # JD steady tempo run
+REP_ROUND_UP_TOL = 0.10   # one extra rep may overshoot the cap by ≤10 % to reach the minimum
 LONG_PCT_HIGH_VOL = 0.25
 LONG_PCT_LOW_VOL = 0.30
 LONG_LOW_VOL_KM = 64.0      # ≈ 40 mi/wk
@@ -56,9 +64,39 @@ def mid(rng) -> float:
 # ---------------------------------------------------------------------------
 # Limits
 # ---------------------------------------------------------------------------
-def quality_cap_km(kind: str, weekly_km: float | None, pace: tuple | None = None) -> float | None:
+def personal_floor_km(kind: str, floors: dict | None, pace: tuple | None = None) -> float | None:
+    """Athlete's per-session floor in km (athlete.json quality_floors), capped
+    at JD's absolute limit. None when not set. T floor is in minutes → needs pace."""
+    if not floors or kind not in QUALITY_CAP:
+        return None
+    if kind == "T":
+        mins = floors.get("T_min_minutes")
+        fl = mins * 60 / mid(pace) if (mins and pace) else None
+    else:
+        fl = floors.get(f"{kind}_km")
+    if not fl:
+        return None
+    abs_cap = QUALITY_CAP[kind][1]
+    return min(float(fl), abs_cap) if abs_cap else float(fl)
+
+
+def session_min_km(kind: str, pace: tuple | None = None, floors: dict | None = None) -> float | None:
+    """The least `kind` km a session should get: JD 20-min tempo (T) and/or the
+    personal floor. None = no minimum."""
+    mins = []
+    if kind == "T" and pace:
+        mins.append(T_MIN_MINUTES * 60 / mid(pace))
+    fl = personal_floor_km(kind, floors, pace)
+    if fl:
+        mins.append(fl)
+    return max(mins) if mins else None
+
+
+def quality_cap_km(kind: str, weekly_km: float | None, pace: tuple | None = None,
+                   floors: dict | None = None) -> float | None:
     """Max km of `kind` pace in ONE session. None = no rule / no weekly volume.
-    For T, pass the T pace so the 20-min tempo floor can be applied."""
+    For T, pass the T pace so the 20-min tempo floor can be applied.
+    floors = athlete.json quality_floors (optional personal minimums)."""
     rule = QUALITY_CAP.get(kind)
     if rule is None or not weekly_km:
         return None
@@ -67,6 +105,9 @@ def quality_cap_km(kind: str, weekly_km: float | None, pace: tuple | None = None
     cap = min(cap, abs_cap) if abs_cap else cap
     if kind == "T" and pace:
         cap = max(cap, T_MIN_MINUTES * 60 / mid(pace))
+    fl = personal_floor_km(kind, floors, pace)
+    if fl:
+        cap = max(cap, fl)
     return round(cap, 1)
 
 
@@ -110,9 +151,9 @@ def check_long_run(actual_km: float, actual_min: float, weekly_km: float | None,
 
 
 def check_quality(kind: str, km: float, weekly_km: float | None,
-                  pace: tuple | None = None) -> str | None:
-    cap = quality_cap_km(kind, weekly_km, pace)
-    if cap and km > cap + 0.3:
+                  pace: tuple | None = None, floors: dict | None = None) -> str | None:
+    cap = quality_cap_km(kind, weekly_km, pace, floors)
+    if cap and km > cap * (1 + REP_ROUND_UP_TOL) + 0.3:
         return f"{kind} {km:.1f} km > เพดาน JD {cap:g} km/ครั้ง"
     return None
 
@@ -142,15 +183,22 @@ def _rep_label(spec: dict) -> str:
     return f"{spec.get('km', '?')}km"
 
 
-def _render_part(spec: dict, weekly_km, paces: dict, zones: dict) -> dict:
+def _render_part(spec: dict, weekly_km, paces: dict, zones: dict,
+                 floors: dict | None = None) -> dict:
     kind = spec["type"]
     pace = paces[kind]
     rep_km = _rep_km(spec, pace)
     reps = int(spec.get("reps", 1))
-    cap = quality_cap_km(kind, weekly_km, pace)
+    cap = quality_cap_km(kind, weekly_km, pace, floors)
     capped = None
     if cap and rep_km and reps * rep_km > cap + 0.05:
         new = max(1, math.floor(cap / rep_km))
+        # Whole reps can fall below the session minimum (2×8 min = 16 < 20-min
+        # tempo): allow one more rep if it overshoots the cap by ≤10 %.
+        min_km = session_min_km(kind, pace, floors)
+        if (min_km and new * rep_km < min_km - 0.05 and new + 1 <= reps
+                and (new + 1) * rep_km <= cap * (1 + REP_ROUND_UP_TOL) + 0.05):
+            new += 1
         if new < reps:
             capped = f"{kind}: {reps}→{new} reps (เพดาน JD {cap:g} km)"
             reps = new
@@ -166,11 +214,13 @@ def _render_part(spec: dict, weekly_km, paces: dict, zones: dict) -> dict:
             "km": round(reps * rep_km, 1), "kind": kind, "capped": capped, "spec": final}
 
 
-def render_quality(spec: dict, weekly_km: float | None, paces: dict, zones: dict) -> dict:
+def render_quality(spec: dict, weekly_km: float | None, paces: dict, zones: dict,
+                   floors: dict | None = None) -> dict:
     """Workout spec → {"type","workout","note","quality_km","capped":[..]}.
 
     spec types: T / I / R / M (reps of rep_min|rep_km|rep_m, or km),
     "combo" (parts: [...]), "E+strides" (km, strides), "easy" (km).
+    floors: athlete.json quality_floors (optional personal minimums).
     """
     t = spec.get("type", "T")
     e_ceil = zones["Z1_E"][1]
@@ -184,7 +234,7 @@ def render_quality(spec: dict, weekly_km: float | None, paces: dict, zones: dict
                             f"+ {spec.get('strides', 6)}×Strides 20วิ @ R {fmt_pace(paces['R'][0])}/km"),
                 "note": spec.get("note", ""), "quality_km": 0.0, "capped": []}
     parts = spec["parts"] if t == "combo" else [spec]
-    rendered = [_render_part(p, weekly_km, paces, zones) for p in parts]
+    rendered = [_render_part(p, weekly_km, paces, zones, floors) for p in parts]
     final = ({**spec, "parts": [r["spec"] for r in rendered]} if t == "combo" else rendered[0]["spec"])
     return {"type": t if t != "combo" else "+".join(p["kind"] for p in rendered),
             "spec": final,

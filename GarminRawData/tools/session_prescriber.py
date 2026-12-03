@@ -35,7 +35,7 @@ sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(COACH_MCP))
 
 from config import (ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS,  # noqa: E402
-                    DAY_NUTRITION, render_prescription)
+                    DAY_NUTRITION, QUALITY_FLOORS, render_prescription)
 from jd_rules import render_quality, render_long, long_m_finish, fmt_pace  # noqa: E402
 from readiness import (TAPER_PROFILES, taper_profile,  # noqa: E402,F401
                        active_races, active_taper, readiness_assess, post_race_recovery)
@@ -160,7 +160,7 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
             spec = (tps.get("quality1") or {}).get("spec") if day_type == "quality1" else {"type": "easy", "km": easy_km}
         if not spec:
             spec = {"type": "easy", "km": easy_km}
-        r = render_quality(spec, weekly, VDOT_PACES, HR_ZONE_BOUNDS)
+        r = render_quality(spec, weekly, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS)
         final = r["spec"]   # reps already cut to the JD cap (combo parts too)
         s.update(label=("🔥 Quality — " + r["type"]) if r["type"] not in ("easy",) else "🟢 Easy Run",
                  workout=r["workout"], note=r.get("note", ""), spec=final,
@@ -171,7 +171,7 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides":
         r = render_quality({"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},
-                           weekly, VDOT_PACES, HR_ZONE_BOUNDS)
+                           weekly, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS)
         s.update(label="🟢 Easy + Strides", workout=r["workout"],
                  note="Strides: ค่อยๆ เร่ง 15วิ แล้วผ่อน — ไม่ใช่ sprint",
                  spec={"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},

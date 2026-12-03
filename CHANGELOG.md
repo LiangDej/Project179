@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [1.8.3] — 2026-12-03
+
+### Added
+- **Personal quality floors (`athlete.json → quality_floors`: `T_min_minutes`, `I_km`, `R_km`).** Why: at 40–45 km/wk the JD %-of-week caps (T 10 %, I 8 %, R 5 %) allowed only ~16–20 min T, 3 × 1 km I and 4–5 × 400 m R — about half of what the athlete had already run and absorbed in 2026 (T 4×10 / 5×8 min, I 5×1 km). For a 10K target that needs ~2.5–3.5 VDOT points this was too little stimulus. A floor lifts the cap to that minimum but never above JD's absolute caps (I 10 km, R 8 km). No floors set (the template default) = JD rules exactly as before. `athlete.example.json` documents the key with null values.
+- `config.QUALITY_FLOORS` reads the block; `config.render_prescription` and `session_prescriber.prescribe_day` pass it to `jd_rules.render_quality`. `check_quality` uses the same floors so post-run checks do not flag a prescribed session as over the cap.
+
+### Fixed
+- **T reps were rounded below JD's own 20-min tempo minimum** (`4×8 min` at a 20-min cap became `2×8 = 16 min`, because reps were always floored). Now, when whole reps would land below the session minimum (20-min tempo or a personal floor), one more rep is allowed if it overshoots the cap by ≤10 %. Outside that band the old rounding stays (with no floors, 2×8 still stays 16 min because 3×8 would be 20 % over) — use 10-min T reps in the plan spec to hit 20 min.
+
+### Prevention
+- `test_suite`: 5 checks (no floors = unchanged, floors lift T/I/R, absolute caps hold, 4×8 fits a 30-min floor, config reads the block). `test_tools`: `TestQualityFloors` (5 tests).
+
 ### Docs
 - **`GarminRawData/tools/flow.html` → v3:** the system diagram still showed the pre-v1.8 architecture (`config.py VDOT 38`, no data files). Now shows the single-source data files (`athlete.json`, `races.json`, `training_plan.json`) feeding `config.py`, plus `jd_rules.py`, `readiness.py`, `race_registry.py`, `activity_loader.py` and `cross_training_all.json`; `post_race_updater` now points at `athlete.json`. No literal VDOT value in the diagram.
 - **`GarminRawData/TRAINING_PLAN_METHODOLOGY.md`:** was describing `PHASE_PRESCRIPTIONS` in `config.py` and history-only volume. Now documents the two layers (agreed plan file vs history-based fallback), the JD limits table incl. `long_rule: "marathon"` (≤150 min), readiness/taper tiers/post-race recovery, and venue labels. No personal numbers.
