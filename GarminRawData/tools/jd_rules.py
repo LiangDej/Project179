@@ -19,6 +19,9 @@ JD limits (Daniels' Running Formula, 3rd ed., ch. 4):
       the floor above it). Marathon build / race-specific phases
       (training_plan.json long_rule "marathon") use JD's marathon-plan limit:
       ≤ 150 min only, no %-of-week cap.
+      v1.8.4: a phase may set "long_max_min" in training_plan.json to replace
+      the 150-min time cap (coach decision for marathon endurance work beyond
+      JD — e.g. 30–32 km long runs). Not set = JD 150 min.
 T/I/R are prescribed by PACE (HR lags in 3–5 min reps and wrist HR can lock
 onto cadence); HR is shown only as a ceiling.
 
@@ -123,30 +126,40 @@ def _pct_cap(weekly_km: float) -> tuple[float, str]:
     return floor, f"JD ≤{floor:g} km (30% ของ {LONG_LOW_VOL_KM:g} km)"
 
 
+def _time_label(max_min) -> str:
+    return f"JD ≤{LONG_MAX_MIN} นาที" if not max_min else f"≤{max_min:g} นาที (ตั้งใน training_plan)"
+
+
 def long_run_cap(weekly_km: float | None, e_pace: tuple,
-                 rule: str = "general") -> tuple[float | None, str]:
+                 rule: str = "general", max_min: float | None = None) -> tuple[float | None, str]:
     """(max long-run km, reason).
-    general  : lesser of the %-of-week cap and 150 min at E pace
-    marathon : 150 min at E pace only (JD marathon plans)"""
-    time_cap = LONG_MAX_MIN * 60 / mid(e_pace) if e_pace else None
+    general  : lesser of the %-of-week cap and the time cap at E pace
+    marathon : time cap at E pace only (JD marathon plans)
+    max_min  : time cap in minutes (phase "long_max_min"); None = JD 150 min"""
+    minutes = max_min or LONG_MAX_MIN
+    label = _time_label(max_min)
+    time_cap = minutes * 60 / mid(e_pace) if e_pace else None
     if rule == "marathon" or not weekly_km:
         return (round(time_cap, 1) if time_cap else None,
-                f"JD ≤{LONG_MAX_MIN} นาที" + (" (marathon plan)" if rule == "marathon" else ""))
+                label + (" (marathon plan)" if rule == "marathon" else ""))
     pct_cap, why = _pct_cap(weekly_km)
     if time_cap is not None and time_cap < pct_cap:
-        return round(time_cap, 1), f"JD ≤{LONG_MAX_MIN} นาที"
+        return round(time_cap, 1), label
     return round(pct_cap, 1), why
 
 
 def check_long_run(actual_km: float, actual_min: float, weekly_km: float | None,
-                   e_pace: tuple, rule: str = "general") -> str | None:
-    """Warning text when a completed long run broke the JD limit, else None."""
-    cap, why = long_run_cap(weekly_km, e_pace, rule)
+                   e_pace: tuple, rule: str = "general",
+                   max_min: float | None = None) -> str | None:
+    """Warning text when a completed long run broke the JD limit (or the
+    phase's own long_max_min), else None."""
+    cap, why = long_run_cap(weekly_km, e_pace, rule, max_min)
+    minutes = max_min or LONG_MAX_MIN
     over = []
     if cap and actual_km > cap + 0.5:
         over.append(f"{actual_km:.1f} km > {cap:g} km ({why})")
-    if actual_min and actual_min > LONG_MAX_MIN + 5:
-        over.append(f"{actual_min:.0f} นาที > {LONG_MAX_MIN} นาที")
+    if actual_min and actual_min > minutes + 5:
+        over.append(f"{actual_min:.0f} นาที > {minutes:g} นาที")
     return "Long run เกินเพดาน JD: " + " | ".join(over) if over else None
 
 

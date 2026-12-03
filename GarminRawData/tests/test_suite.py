@@ -1017,6 +1017,25 @@ def v181_tests():
     check("P0 render_long caps the M finish by the JD M rule",
           jd.long_m_finish({"m_finish_km": 12}, 30, 40) == 8.0)
 
+    # v1.8.4 phase long_max_min + race taper_long_cap
+    _c150, _w150 = jd.long_run_cap(60, E, "marathon")
+    _c210, _w210 = jd.long_run_cap(60, E, "marathon", 210)
+    check("v1.8.4 long cap: no long_max_min = JD 150 min (unchanged default)",
+          abs(_c150 - 150 * 60 / jd.mid(E)) < 0.1 and "JD" in _w150)
+    check("v1.8.4 long cap: long_max_min 210 lifts the time cap",
+          abs(_c210 - 210 * 60 / jd.mid(E)) < 0.1 and "210" in _w210)
+    check("v1.8.4 check_long_run: 200 min run OK under 210 cap, warned under JD 150",
+          jd.check_long_run(30, 200, 65, E, "marathon", 210) is None
+          and jd.check_long_run(30, 200, 65, E, "marathon") is not None)
+    for _p in config.TRAINING_PHASES:
+        if _p.get("long_max_min"):
+            check(f"v1.8.4 long_max_min sane ({_p['name']})", 150 <= _p["long_max_min"] <= 240,
+                  str(_p["long_max_min"]))
+    import readiness as _rd
+    check("v1.8.4 taper_long_cap overrides tier long cap; absent = tier default",
+          _rd.taper_profile({"tier": "A", "taper_long_cap": 20})["long_cap"] == 20
+          and _rd.taper_profile({"tier": "A"})["long_cap"] == _rd.TAPER_PROFILES["A"]["long_cap"])
+
     # P0-3 pusher
     check("P0 pusher: REST day (readiness) builds no workout",
           gwp.session_to_workout({"type": "quality1", "decision": "REST", "workout": "พัก", "spec": None}) is None)

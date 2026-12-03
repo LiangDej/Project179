@@ -42,10 +42,14 @@ TAPER_PROFILES = {
 
 
 def taper_profile(race: dict) -> dict:
-    """Taper rules for a race entry (tier-based, races.json taper_days override)."""
+    """Taper rules for a race entry (tier-based; races.json taper_days and
+    taper_long_cap override — e.g. a marathon keeps ~20 km two weeks out
+    while a 10K A-race uses the tier's 12 km)."""
     prof = dict(TAPER_PROFILES.get(race.get("tier") or "A", TAPER_PROFILES["A"]))
     if race.get("taper_days"):
         prof["window"] = int(race["taper_days"])
+    if race.get("taper_long_cap"):
+        prof["long_cap"] = int(race["taper_long_cap"])
     return prof
 
 
@@ -55,6 +59,7 @@ def active_races(active_only: bool = True) -> list[dict]:
         from race_registry import list_races
         return [{"name": r["name"], "date": date.fromisoformat(r["date"]),
                  "tier": r.get("tier", "A"), "taper_days": r.get("taper_days"),
+                 "taper_long_cap": r.get("taper_long_cap"),
                  "dist_km": float(r.get("dist_km") or 0),
                  "active": r.get("active", True), "recovery": r.get("recovery", True)}
                 for _, r in list_races(active_only=active_only)

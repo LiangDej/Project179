@@ -46,7 +46,8 @@ try:
     from race_registry import load_races
     RACE_REGISTRY = {
         k: {"name": f"{r['name']} ({r['dist_km']:.0f}km)", "date": date.fromisoformat(r["date"]),
-            "tier": r.get("tier", "A"), "taper_days": r.get("taper_days")}
+            "tier": r.get("tier", "A"), "taper_days": r.get("taper_days"),
+            "taper_long_cap": r.get("taper_long_cap")}
         for k, r in load_races().items() if r.get("active", True)
     }
 except Exception:

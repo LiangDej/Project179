@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [1.8.4] — 2026-12-03
+
+### Added
+- **Per-phase long-run time cap (`training_plan.json` phase `long_max_min`).** Why: JD caps every long run at 150 min. At this athlete's E pace that is ~23 km, so the 2027 marathon build peaked at 23 km. The athlete's known limiter for sub-4 is endurance after km 30, not VDOT (Bangsaen 2026). Other marathon schools (e.g. Pfitzinger) use 30–32 km long runs. The coach and athlete chose that on purpose. A phase can now set `long_max_min` (e.g. 210). `jd_rules.long_run_cap` / `check_long_run` take it as `max_min`; `training_planner.week_plan` passes the phase value. Not set = JD 150 min, exactly as before.
+- **Per-race taper long-run cap (`races.json` `taper_long_cap`).** Why: the A-tier taper profile capped every long run inside the 14-day window at 12 km. That fits a 10K A-race but cut a marathon's long run two weeks out (T-14) to 12 km, where ~20 km is normal. `readiness.taper_profile` reads the override, like `taper_days`; `readiness.active_races` and `taper_monitor` pass it through.
+
+### Prevention
+- `test_suite`: 6 checks (default stays 150 min, custom cap lifts it, `check_long_run` honours it, phase values 150–240 min, `taper_long_cap` override vs tier default). `test_tools`: `TestLongRunTimeCap` (5 tests).
+
+### Docs
+- `training_plan.example.json` `_spec_help` documents `long_max_min`.
+
 ## [1.8.3] — 2026-12-03
 
 ### Added

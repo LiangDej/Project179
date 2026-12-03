@@ -456,7 +456,8 @@ def week_plan(monday: date = None, race_key: str | None = None,
     long_km, long_capped = long_plan, None
     long_rule = (phase_info or {}).get("long_rule", "general")
     if phase_name not in ("taper", "recovery"):
-        cap, why = long_run_cap(km_target, VDOT_PACES["E"], long_rule)
+        cap, why = long_run_cap(km_target, VDOT_PACES["E"], long_rule,
+                                (phase_info or {}).get("long_max_min"))
         if cap and long_plan > cap:
             long_km = max(EASY_MIN_KM, int(cap))
             long_capped = f"Long {long_plan}→{long_km} km ({why})"

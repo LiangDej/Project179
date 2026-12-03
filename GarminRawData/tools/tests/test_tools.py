@@ -674,6 +674,37 @@ class TestVdotDisclaimerRule(unittest.TestCase):
         self.assertEqual(len(result), 2)
 
 
+class TestLongRunTimeCap(unittest.TestCase):
+    """v1.8.4 — per-phase long_max_min and per-race taper_long_cap."""
+    E = (360, 400)   # synthetic sec/km, test-only (mid 380 s)
+
+    def setUp(self):
+        import jd_rules, readiness
+        self.jd, self.rd = jd_rules, readiness
+
+    def test_default_is_jd_150(self):
+        cap, why = self.jd.long_run_cap(60, self.E, "marathon")
+        self.assertAlmostEqual(cap, round(150 * 60 / 380, 1))
+
+    def test_custom_max_min(self):
+        cap, why = self.jd.long_run_cap(60, self.E, "marathon", 210)
+        self.assertAlmostEqual(cap, round(210 * 60 / 380, 1))
+        self.assertIn("210", why)
+
+    def test_general_rule_still_pct_capped(self):
+        cap, _ = self.jd.long_run_cap(40, self.E, "general", 210)
+        self.assertAlmostEqual(cap, 12.0)
+
+    def test_check_long_run_uses_custom_minutes(self):
+        self.assertIsNone(self.jd.check_long_run(30, 195, 65, self.E, "marathon", 210))
+        self.assertIsNotNone(self.jd.check_long_run(30, 195, 65, self.E, "marathon"))
+
+    def test_taper_long_cap_override(self):
+        self.assertEqual(self.rd.taper_profile({"tier": "A", "taper_long_cap": 20})["long_cap"], 20)
+        self.assertEqual(self.rd.taper_profile({"tier": "B"})["long_cap"],
+                         self.rd.TAPER_PROFILES["B"]["long_cap"])
+
+
 class TestQualityFloors(unittest.TestCase):
     """v1.8.3 — personal per-session floors on top of the JD caps."""
     PACE_T = (300, 310)   # synthetic sec/km, test-only
