@@ -78,6 +78,7 @@ bash run_post_race.sh hm H:MM:SS --temp 27 [--apply]    # หลังแข่�
 | ตารางสัปดาห์ | session_prescriber | training_planner (ทั้งฤดู) |
 | ปรับ pace ตามอากาศวันแข่ง | weather_adjuster | heat_acclimation (ระยะยาว) |
 | CTL/ATL/TSB รายวัน | training_load | weekly_load_report (รายสัปดาห์) |
+| km รายเดือน / ACWR รายสัปดาห์ / ประวัติความเร็วลู่ | volume_history `--monthly` / `--weekly` / `--tm-speed KMH` | สคริปต์ ad-hoc |
 
 ## 🔬 วิเคราะห์ session
 - **ห้ามเทียบ Quality ด้วย session avg HR** (WU/RI/CD ปน → bias 10–15 bpm) — ใช้ per-rep / quality-lap HR

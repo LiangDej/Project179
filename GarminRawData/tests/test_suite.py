@@ -726,6 +726,21 @@ def v171_tests():
         sp.RACE_DATES = [{"name": "X", "date": _d(2026, 1, 11), "tier": "B", "taper_days": 10}]
         check("taper: races.json taper_days overrides the tier window",
               sp._active_taper(_d(2026, 1, 2))[1] == 9)
+        # v1.8.7: race on a MONDAY (Dongtan 1 Mar 27) — Sunday long must not
+        # be the day before the race; a long ≤3 days out becomes easy.
+        _sun = _d(2027, 7, 11)
+        sp.RACE_DATES = [{"name": "Mon", "date": _sun + timedelta(days=1), "tier": "B", "taper_days": None}]
+        _p = sp.prescribe_day(_sun, bb=90, hrv="balanced")
+        check("pre-race: day before a Monday race is a shakeout, not the long run",
+              _p.get("pre_race") and (_p.get("spec") or {}).get("km") == sp.SHAKEOUT_KM, str(_p.get("spec")))
+        sp.RACE_DATES = [{"name": "Wed", "date": _sun + timedelta(days=3), "tier": "B", "taper_days": None}]
+        _p = sp.prescribe_day(_sun, bb=90, hrv="balanced")
+        check("pre-race: long run 3 days before a race becomes easy",
+              (_p.get("spec") or {}).get("type") == "easy", str(_p.get("spec")))
+        sp.RACE_DATES = [{"name": "Far", "date": _sun + timedelta(days=30), "tier": "B", "taper_days": None}]
+        _p = sp.prescribe_day(_sun, bb=90, hrv="balanced")
+        check("pre-race: a race 30 days out leaves the Sunday long alone",
+              (_p.get("spec") or {}).get("type") == "long", str(_p.get("spec")))
     finally:
         sp.RACE_DATES = _saved
 
@@ -1029,7 +1044,7 @@ def v181_tests():
     mcap, mwhy = jd.long_run_cap(60, E, "marathon")
     check("P0 long cap marathon rule = 150 min only (no %-of-week)",
           abs(mcap - 150 * 60 / jd.mid(E)) < 0.1 and "marathon" in mwhy)
-    _mb = [p for p in config.TRAINING_PHASES if p.get("long_rule") == "marathon"]
+    _mb = [p for p in config.TRAINING_PHASES if p.get("long_rule") == "marathon" and (p["end"] - p["start"]).days >= 21]
     if _mb:
         _w = tp.week_plan(_mb[0]["start"] + _td(days=14))
         check("P0 marathon phase long run > %-of-week cap", _w["long_km"] > jd._pct_cap(_w["km_target"])[0] - 0.5,

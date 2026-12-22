@@ -49,6 +49,13 @@ ALL_RACES = active_races(active_only=False)   # incl. finished ones (post-race r
 WEEKDAY_TH = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"]
 DEFAULT_STRIDES = 6
 MIN_EASY_KM = 3
+# Pre-race guard (v1.8.7): the weekly template puts the long run on Sunday, so a
+# race on a Monday (Dongtan 1 Mar 27) got "long 8 km" the day before the race.
+# T-1 → shakeout only; a long run within LONG_MIN_DAYS_BEFORE_RACE → plain easy.
+PRE_RACE_SHAKEOUT_DAYS = 1
+LONG_MIN_DAYS_BEFORE_RACE = 3
+SHAKEOUT_KM = 3
+SHAKEOUT_STRIDES = 4
 _ROUTINES = {"strength": ATHLETE.get("strength_routine") or "Strength ตามโปรแกรม",
              "mobility": ATHLETE.get("mobility_routine") or "Mobility + Stretching"}
 
@@ -186,6 +193,22 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
                  spec={"type": "long", "km": km, "m_finish_km": long_m_finish(lspec, km, weekly)},
                  jd_notes=[wi["long_capped"]] if wi.get("long_capped") and not in_taper else [],
                  nutrition=DAY_NUTRITION["long"])
+
+    days_to_race = min(((r["date"] - target_date).days for r in RACE_DATES
+                        if r["date"] > target_date), default=None)
+    if (days_to_race is not None and s["decision"] != "REST"
+            and day_type not in ("rest", "strength")):
+        if days_to_race <= PRE_RACE_SHAKEOUT_DAYS:
+            r = render_quality({"type": "E+strides", "km": SHAKEOUT_KM, "strides": SHAKEOUT_STRIDES},
+                               weekly, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS)
+            s.update(label="🟢 Shakeout ก่อนแข่ง", workout=r["workout"],
+                     note="วันก่อนแข่ง: วิ่งเบาสั้นๆ หรือพัก/เดินทางได้เลย — ไม่มี long/quality",
+                     spec={"type": "E+strides", "km": SHAKEOUT_KM, "strides": SHAKEOUT_STRIDES},
+                     nutrition=DAY_NUTRITION["easy+strides"], pre_race=True)
+        elif day_type == "long" and days_to_race <= LONG_MIN_DAYS_BEFORE_RACE:
+            s.update(label="🟢 Easy Run (แทน Long — ใกล้วันแข่ง)", workout=_easy_text(easy_km, e_ceil),
+                     spec={"type": "easy", "km": easy_km}, jd_notes=[],
+                     nutrition=DAY_NUTRITION["easy"], pre_race=True)
 
     # REST (planned or readiness) never carries a runnable spec — the watch
     # pusher must not build a workout for it (v1.8.1: REST on a quality day

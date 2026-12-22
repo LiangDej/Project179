@@ -9,7 +9,7 @@ Usage:
 """
 
 from __future__ import annotations
-import sys, os, argparse
+import sys, os, argparse, re
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -58,6 +58,7 @@ STRETCH_FACTOR   = 1.13  # peak plan = historical peak + 13% realistic stretch
 DELOAD_FACTOR    = 0.80  # deload week = 80% of that week's peak
 WU_CD_KM         = 4     # warm-up + cool-down around a quality session
 EASY_MIN_KM, EASY_MAX_KM = 6, 14
+PRE_RACE_LONG_GUARD_DAYS = 3  # race ≤3 days after Sunday → no long that Sunday (= session_prescriber)
 
 # Generic taper science (Mujika & Padilla): volume drops progressively as % of
 # peak, floor at ~15% shakeout the week before race, 0 on race week itself.
@@ -304,6 +305,11 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         sched_str, _ = _build_session_schedule(q_max, wp["long_km"])
         qual_str = f"{q1['type']}+{q2['type']}" if (q_max >= 2 and q2) else q1["type"]
         sessions = sched_str.replace("Q1", q1["type"]).replace("Q2", q2["type"] if q2 else "")
+        # Race early next week (e.g. Monday) → Sunday long sits right before it;
+        # session_prescriber turns it into shakeout/easy — show the same here.
+        _gap = (race_date - week_end).days
+        if 1 <= _gap <= PRE_RACE_LONG_GUARD_DAYS:
+            sessions = re.sub(r"Long \d+km", "Shakeout" if _gap == 1 else "E (no long)", sessions)
 
         # Markers
         marker = ""

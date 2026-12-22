@@ -2,6 +2,18 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [1.8.7] — 2026-12-22
+
+### Fixed
+- **Long run the day before a non-Sunday race.** The weekly template always puts the long run on Sunday, and `session_prescriber.prescribe_day` only special-cased the race day itself — so Dongtan 10K on **Monday** 1 Mar 27 got "long 8 km" on Sun 28 Feb. Now: T-1 → shakeout (3 km E + 4 strides, or rest/travel); a long run ≤3 days before a race → plain easy. `training_planner` season table shows the same ("Sun:Shakeout"). Constants `PRE_RACE_SHAKEOUT_DAYS` / `LONG_MIN_DAYS_BEFORE_RACE`.
+- `test_suite.py` "marathon phase long run > %-of-week cap" picked the *first* marathon-rule phase + 14 days; once a plan splits a build around a B-race (1-week phase), day 14 lands in a recovery week and the check fails on a valid plan. Now picks a marathon phase ≥ 21 days long.
+
+### Prevention
+- `test_suite.py`: 3 pre-race checks (Monday race → Sunday shakeout; race T-3 → long becomes easy; race 30 d out → long untouched). Verified they fail with the guard disabled.
+
+### Docs
+- `skills/garmin-coach-analyzer.md` tool-routing table: monthly km / weekly ACWR / treadmill-speed history → `volume_history.py` (was missing, so agents fell back to ad-hoc scripts).
+
 ## [1.8.6] — 2026-12-22
 
 ### Fixed
