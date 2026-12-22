@@ -487,8 +487,14 @@ def grade_session(r):
 
 
 def flag_issues(r):
+    """v1.8.6: cadence / VR / power floors in form_baselines are speed-bound
+    (set from T/I/race efforts). On an Easy Run at E pace — e.g. treadmill
+    8.0 km/h — they fired on EVERY run (cadence 164, VR 8.5, power 238 are
+    unreachable at 7:30/km), drowning the real flags. Easy runs now skip the
+    speed-bound form flags; the values are still printed in the report."""
     flags = []
-    if r["cadence"] and r["cadence"] < BASELINES["cadence_min"]:
+    easy = r.get("session_type") == "Easy Run"
+    if not easy and r["cadence"] and r["cadence"] < BASELINES["cadence_min"]:
         flags.append(f"⚠️  Cadence ต่ำ ({r['cadence']} spm < {BASELINES['cadence_min']} เป้าหมาย) — ตรวจสอบ form/compensation")
 
     gct_threshold = BASELINES["gct_max"] + (BASELINES["gct_treadmill_add"] if r.get("is_treadmill") else 0)
@@ -496,15 +502,19 @@ def flag_issues(r):
         tag = " (Treadmill +20ms)" if r.get("is_treadmill") else ""
         flags.append(f"⚠️  GCT สูง ({r['gct']}ms > {gct_threshold}ms) — Ground contact นานเกินไป{tag}")
 
-    if r["vr"]:
+    if r["vr"] and not easy:
         if r["vr"] > BASELINES["vr_warn"]:
             flags.append(f"🔴 Vertical Ratio สูง ({r['vr']}%) — สูญเสียพลังงานแนวตั้ง (เป้า ≤{BASELINES['vr_good']}%)")
 
+    # Power band is one fixed range, not speed-aware: the floor only means
+    # something on quality (struggling), the ceiling only on easy (running
+    # the easy day too hard). v1.8.6: the all-out TT (329 W) was flagged
+    # "Power สูง" and every 8.0 km/h easy run "Power ต่ำ".
     if r["power"]:
-        if BASELINES.get("power_min") and r["power"] < BASELINES["power_min"]:
+        if not easy and BASELINES.get("power_min") and r["power"] < BASELINES["power_min"]:
             flags.append(f"🟡 Power ต่ำ ({r['power']}W < {BASELINES['power_min']}W)")
-        elif BASELINES.get("power_max") and r["power"] > BASELINES["power_max"]:
-            flags.append(f"🟡 Power สูง ({r['power']}W > {BASELINES['power_max']}W)")
+        elif easy and BASELINES.get("power_max") and r["power"] > BASELINES["power_max"]:
+            flags.append(f"🟡 Power สูงเกินสำหรับวัน easy ({r['power']}W > {BASELINES['power_max']}W)")
 
     dc = r["decoupling"]
     if dc is not None:
@@ -518,8 +528,9 @@ def flag_issues(r):
         if drain > BASELINES["stamina_drain_max"]:
             flags.append(f"🔴 Stamina หมดเร็ว ({drain}% drain) — เซสชันหนักเกิน Recovery 48h+")
 
-    if r.get("bb_start") and r.get("bb_end"):
-        bb_drain = r["bb_start"] - r["bb_end"]
+    bb_drain = (r["bb_start"] - r["bb_end"]) if r.get("bb_start") and r.get("bb_end") \
+        else (-r["bb_delta"] if r.get("bb_delta") is not None else None)
+    if bb_drain is not None:
         if bb_drain > 35:
             flags.append(f"🔴 Body Battery ลดลงเยอะมาก (-{bb_drain}) — ร่างกายใช้พลังงานเกินในเซสชันนี้")
     return flags
@@ -824,6 +835,8 @@ def print_report(act_id, date_str, r):
     if r.get("bb_start") and r.get("bb_end"):
         bb_drain = r["bb_start"] - r["bb_end"]
         bb_str += f" (-{bb_drain})"
+    elif r.get("bb_delta") is not None:
+        bb_str = f"{r['bb_delta']:+d} ระหว่างรัน (Garmin activity summary)"
     if r["stam_start"] and r["stam_end"]:
         stam_drain = r["stam_start"] - r["stam_end"]
         stam_str += f" (-{stam_drain}%)"
@@ -835,6 +848,17 @@ def print_report(act_id, date_str, r):
     stride_str = f"{r['stride']}m" if r["stride"] else "N/A"
     form_scope_tag = "  (work reps only)" if r.get("form_scope") == "work_reps" else "  (whole session)"
     is_easy    = r["session_type"] == "Easy Run"
+    # v1.8.6: on a treadmill the watch/footpod pace is not the belt — it read
+    # 6:5x while the belt was 8.0 km/h (7:30/km). Show the belt when given.
+    if r.get("is_treadmill") and r.get("belt_kmh"):
+        _bs = 3600 / r["belt_kmh"]
+        pace_line = (f"⚡ Pace(belt): {int(_bs // 60)}:{int(round(_bs % 60)) % 60:02d}/km "
+                     f"@ {r['belt_kmh']} km/h  (watch {pm}:{ps:02d}/km — ไม่ใช้)")
+    elif r.get("is_treadmill"):
+        pace_line = (f"⚡ Pace(watch): {pm}:{ps:02d}/km  ⚠️ ลู่ — เพซนาฬิกาไม่ตรงสายพาน "
+                     f"ใส่ --belt-kmh <ความเร็ว> เพื่อใช้เพซจริง")
+    else:
+        pace_line = f"⚡ Pace(active): {pm}:{ps:02d}/km"
 
     print(f"""
 {'='*55}
@@ -842,7 +866,7 @@ def print_report(act_id, date_str, r):
 {'='*55}
 🏷️  Type: {r['session_type']} | Activity ID: {act_id}
 ⏱️  Time: {format_dur(r['duration_sec'])}
-⚡ Pace(active): {pm}:{ps:02d}/km
+{pace_line}
 
 ❤️  HR:  avg {r['avg_hr']} / max {r['max_hr']} bpm
 🔄 Drift: {hr_drift} | Decoupling: {dc_str} {dc_emoji}
@@ -1239,6 +1263,11 @@ def _run(args):
         report_date = str(date_str)[:10]
 
     r["_rep_speeds_override"] = rep_speeds
+    r["belt_kmh"] = args.belt_kmh
+    # v1.8.6: the BB day array is often 5–6 points/day, so the ±20 min match
+    # in get_bb_drain finds nothing and the report said N/A on almost every
+    # run. Garmin's own per-activity summary carries differenceBodyBattery.
+    r["bb_delta"] = ((data.get("_activitySummary") or {}).get("summaryDTO") or {}).get("differenceBodyBattery")
     print_report(act_id, report_date, r)
 
     # Per-km form + wrist-HR cadence-lock check (fixed, tested code — replaces
@@ -1285,7 +1314,7 @@ def _run(args):
         log_session(act_id, report_date, r)
 
     _keys = ("session_type", "avg_hr", "max_hr", "pace", "decoupling", "cadence", "gct",
-             "vr", "stride", "zone_pct", "grade", "stam_start", "stam_end", "bb_start", "bb_end")
+             "vr", "stride", "zone_pct", "grade", "stam_start", "stam_end", "bb_start", "bb_end", "bb_delta")
     _summary = {k: r.get(k) for k in _keys if k in r}
     _p = _summary.pop("pace", None)
     if isinstance(_p, (int, float)) and _p > 0:

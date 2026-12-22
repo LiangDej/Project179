@@ -91,10 +91,26 @@ class TestConfig(unittest.TestCase):
             )
 
     def test_threshold_zone_hr_range(self):
-        """T-zone (Z3) ต้องอยู่ที่ ~170–176 bpm สำหรับ ATHLETE นี้"""
+        """T-zone (Z3) top = measured LTHR, bottom = M top, and every zone keeps
+        a usable width. v1.8.6: derived from config — the old literals
+        (lo > 165, hi < 185) failed the moment athlete.json LTHR changed."""
+        from config import MIN_ZONE_WIDTH_BPM
         lo, hi = HR_ZONE_BOUNDS["Z3_T"]
-        self.assertGreater(lo, 165)
-        self.assertLess(hi, 185)
+        self.assertEqual(hi, int(ATHLETE["lthr"]))
+        self.assertEqual(lo, HR_ZONE_BOUNDS["Z2_M"][1])
+        for k, (zlo, zhi) in HR_ZONE_BOUNDS.items():
+            self.assertGreaterEqual(zhi - zlo, MIN_ZONE_WIDTH_BPM if k != "Z5_R" else 1, msg=k)
+
+    def test_zone_guard_high_lthr(self):
+        """v1.8.6: LTHR at the %HRR I ceiling (188 with RHR 48 / MHR 196 →
+        I = 188) used to collapse Z4_I to (188, 188); the guard widens it and
+        records a warning."""
+        from config import _build_zones, MIN_ZONE_WIDTH_BPM
+        w = []
+        b = _build_zones(48, 196, 188, {"M": 0.862, "I": 0.95}, w)
+        self.assertGreaterEqual(b["Z4_I"][1] - b["Z4_I"][0], MIN_ZONE_WIDTH_BPM)
+        self.assertLessEqual(b["Z5_R"][0], 196)
+        self.assertTrue(w)
 
     def test_vdot_paces_i_faster_than_t(self):
         """I-pace ต้องเร็วกว่า T-pace (sec/km ต่ำกว่า)"""
@@ -299,32 +315,28 @@ class TestClassifySession(unittest.TestCase):
 
     def test_easy_run_classification(self):
         """HR ใน Z1 (<74% HRR) = Easy Run"""
-        # HRR = 150, RHR = 44 → Z1 = < 44 + 150*0.74 = 155
-        result = classify_session(avg_hr=145, avg_pace_min_km=7.0)
+        # E band from config (JD 79 % HRmax ceiling)
+        result = classify_session(avg_hr=HR_ZONE_BOUNDS["Z1_E"][1] - 10, avg_pace_min_km=7.0)
         self.assertEqual(result, "Easy Run")
 
     def test_marathon_pace_classification(self):
         """HR ใน Z2 (74–84% HRR) = Marathon Pace"""
-        # Z2 = 155–170 bpm approx
         result = classify_session(avg_hr=int(sum(HR_ZONE_BOUNDS["Z2_M"]) / 2), avg_pace_min_km=6.1)
         self.assertEqual(result, "Marathon Pace")
 
     def test_threshold_classification(self):
         """HR ใน Z3 (84–88% HRR) = Threshold"""
-        # Z3 ≈ 170–176 bpm
         result = classify_session(avg_hr=int(sum(HR_ZONE_BOUNDS["Z3_T"]) / 2), avg_pace_min_km=5.7)
         self.assertEqual(result, "Threshold (T)")
 
     def test_interval_classification(self):
         """HR ใน Z4 (88–95% HRR) = Interval"""
-        # Z4 ≈ 176–187 bpm
         result = classify_session(avg_hr=int(sum(HR_ZONE_BOUNDS["Z4_I"]) / 2), avg_pace_min_km=5.2)
         self.assertEqual(result, "Interval (I)")
 
     def test_repetition_classification(self):
         """HR ใน Z5 (>95% HRR) = Repetition"""
-        # Z5 ≈ 187–194 bpm
-        result = classify_session(avg_hr=190, avg_pace_min_km=4.9)
+        result = classify_session(avg_hr=int(sum(HR_ZONE_BOUNDS["Z5_R"]) / 2), avg_pace_min_km=4.9)
         self.assertEqual(result, "Repetition (R)")
 
 

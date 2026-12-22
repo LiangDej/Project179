@@ -204,12 +204,17 @@ def unit_p2_macro_and_weekly():
     qual_count = sum(1 for s in plan["sessions"]
                      if s.get("type") in ("quality", "quality1", "quality2", "T", "I", "R"))
     check("session_prescriber: quality sessions <= 2 per week (80/20 rule)", qual_count <= 2)
-    check("session_prescriber: monday is strength day",
-          plan["sessions"][0]["weekday"] == "จันทร์" and plan["sessions"][0]["type"] == "strength")
-    check("session_prescriber: friday is mandatory rest",
-          plan["sessions"][4]["weekday"] == "ศุกร์" and plan["sessions"][4]["type"] == "rest")
-    check("session_prescriber: sunday is long run",
-          plan["sessions"][6]["weekday"] == "อาทิตย์" and plan["sessions"][6]["type"] == "long")
+    # Expected days come from the athlete.json weekly template (strength_day /
+    # rest_days), not a hardcoded Mon-strength / Sun-long week — the schedule is
+    # athlete data and changes (e.g. gym closed on Mondays → Mon = Q1, Sat = long).
+    _ws = tp.weekly_structure(2)
+    _types = [s["type"] for s in plan["sessions"]]
+    for _i, _dt in _ws.items():
+        if _dt in ("strength", "rest", "long"):
+            check(f"session_prescriber: weekday {_i} is {_dt} (per athlete.json schedule)",
+                  _types[_i] == _dt, f"got {_types[_i]}")
+    check("session_prescriber: template has exactly one long-run day",
+          list(_ws.values()).count("long") == 1)
 
     # Readiness override: low BB forces TODAY's quality to easy (v1.8: today's
     # BB/HRV vote only for today — future days are planned without them)
@@ -654,7 +659,9 @@ def plausibility_tests():
     ra2 = db.readiness_assess(25, "unbalanced", "easy", pain="mild", rhr=rb + 11, rhr_baseline=rb)
     check("readiness: REST beats every MODIFY (HRV unbalanced + BB<30)", ra2["decision"] == "REST")
     import session_prescriber as _sp
-    _sun = date(2027, 3, 14)   # a Sunday inside a training phase
+    import training_planner as _tp
+    _long_wd = next(i for i, t in _tp.weekly_structure(2).items() if t == "long")
+    _sun = date(2027, 3, 8) + timedelta(days=_long_wd)   # the long-run day inside a training phase
     _ld = _sp.prescribe_day(_sun, bb=80, hrv="balanced", pain="none",
                             rhr=rb + 11, rhr_baseline=rb, live=True)
     check("readiness: MODIFY on a long-run day prints an easy run, not a long run",

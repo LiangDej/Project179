@@ -2,7 +2,29 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
-## [Unreleased]
+## [1.8.6] — 2026-12-22
+
+### Fixed
+- **HR zones could collapse to zero width with no warning (`config._build_zones`).** Why: the bounds come from three independent sources (E = JD 79 % HRmax, M/I = %HRR, T top = measured LTHR). The 22 Dec TT measured LTHR 188, which equals the 95 %-HRR I ceiling, so Z4_I became (188, 188) and every interval was silently classified as T. Each zone is now kept ≥ 3 bpm wide (upper bound pushed up, never above MHR) and a warning is printed to stderr / stored in `config.ZONE_WARNINGS`.
+- **`lt2_analyzer` printed an inverted Friel band ("Z5c 199–195").** Why: 106 % × LTHR 188 = 199 is above MHR 196, and only the upper bound was clipped to MHR. Bands whose floor is at or above MHR are now dropped.
+- **`lt2_analyzer` proposed I zone = I floor → MHR.** Why: it swallowed the R zone and did not match what config would actually use. It now prints config's own Z4_I and Z5_R, plus any zone-guard warning.
+- **Body Battery showed N/A on almost every post-run report.** Why: Garmin's daily BB array often holds only 5–6 points, so the ±20 min match around the run never found a value. The report now falls back to the activity's own `differenceBodyBattery` (e.g. "−16 ระหว่างรัน").
+- **Easy treadmill runs raised cadence / VR / power flags every time.** Why: those floors come from T/I/race efforts and cannot be reached at 7:30/km (8.0 km/h). Easy runs now skip the speed-bound form flags; the values are still printed.
+- **`session_logger.py --summary` crashed (KeyError `total_km`).** Why: `save_analysis` writes a stub record when the lap log does not exist yet (one from 11 Aug 2026). Stubs have no `total_km`, and the summary/trend printers read `s['total_km']` directly, so one stub killed the whole report. They now read it safely and mark stubs.
+- **Power flags fired the wrong way.** Why: `form_baselines` power is one fixed band (238–265 W), not speed-aware. Every easy run was flagged "Power ต่ำ" and the all-out TT (329 W) was flagged "Power สูง". The floor now applies only to quality sessions (struggling) and the ceiling only to easy runs (easy day run too hard).
+- **Treadmill pace header showed the watch/footpod pace as if it were real.** Why: on 8.0 km/h (7:30/km) the header read 6:5x–7:1x. With `--belt-kmh` the header now shows belt pace; without it the watch pace is labelled as unreliable.
+
+### Added
+- **`tools/volume_history.py`** — `--monthly` (km / runs / HR / longest / races / cross-training min), `--weekly` (km, ACWR vs previous-4-week mean, km run above the E ceiling), `--tm-speed KMH` (steady treadmill runs near a belt speed with HR over time). Why: the coach had to write ad-hoc scripts for these, which breaks the "numbers from tools only" rule.
+- **`daily_brief`: cross-training minutes in WEEKLY VOLUME.** Why: elliptical/bike is in CTL/ACWR but was invisible there, so a 45-min elliptical week read "ขาด 3.9 km".
+- **`daily_brief`: time equivalent for easy/long days** ("≈ 36–43 นาที ที่ E pace"). Why: the base block is agreed by time, the engine prescribes km.
+
+### Prevention
+- `test_tools`: HR-zone tests derive from config instead of literals (`hi < 185`, "170–176", HR 190 for R), which failed as soon as athlete.json LTHR changed. New `test_zone_guard_high_lthr`.
+- `test_suite`: schedule checks read `training_planner.weekly_structure` (athlete.json schedule) instead of a hardcoded Mon-strength / Fri-rest / Sun-long week.
+
+### Docs
+- CLAUDE.md: protected tool list now 34 (+ `volume_history.py`) and the tool is listed under Running Tools.
 
 ## [1.8.5] — 2026-12-03
 

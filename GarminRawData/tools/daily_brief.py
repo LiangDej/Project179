@@ -272,6 +272,18 @@ def main():
         print(f"   Week {_week_num}/{_total_weeks} — Phase: {_phase.replace('_',' ').title()}{_deload_tag}")
         print(f"   Done so far : {_done_km} km  ({_pct}% ของเป้า)")
         print(f"   Target      : {_km_target} km")
+        # v1.8.6: cardio cross-training (elliptical/bike/swim) is in PMC/ACWR
+        # but was invisible here — a 45-min elliptical week read "ขาด 3.9 km".
+        try:
+            from activity_loader import load_cross_training, _type as _ct_type
+            _ct = [a for a in load_cross_training()
+                   if _week_start.isoformat() <= (a.get("startTimeLocal") or "")[:10] <= today.isoformat()]
+            if _ct:
+                _ct_min = round(sum((a.get("duration") or 0) for a in _ct) / 60)
+                _kinds = ", ".join(sorted({_ct_type(a) for a in _ct}))
+                print(f"   Cross-train : {_ct_min} นาที ({_kinds}) — ไม่นับเป็น km แต่นับใน CTL/ACWR แล้ว")
+        except Exception:
+            pass
         if _days_left > 0:
             print(f"   Remaining   : {round(_remain,1)} km ใน {_days_left} วัน → ~{_per_day} km/day")
         else:
@@ -312,6 +324,14 @@ def main():
     if _wi.get("phase_info"):
         print(f"   🗓️  Phase: {_wi['phase_info']['name']} — {_wi['prescription'].get('focus', '')}")
     print(f"   📋 {_s.get('label', '')}")
+    # v1.8.6: easy/long days are agreed by TIME (staircase plan), the engine
+    # prescribes km — show the time equivalent at JD E pace (VDOT-derived).
+    _spx = _s.get("spec") or {}
+    if _spx.get("type") in ("easy", "E+strides", "long") and _spx.get("km"):
+        from config import VDOT_PACES as _VP
+        _ef, _es = _VP["E"]
+        print(f"   ⏳ ≈ {round(_spx['km'] * _ef / 60)}–{round(_spx['km'] * _es / 60)} นาที ที่ E pace "
+              f"(คุมด้วยเวลา + HR ≤ E ceiling ก็ได้)")
     if _s.get("workout"):
         print(f"   ⏱️  {_s['workout']}")
     if _s.get("note"):

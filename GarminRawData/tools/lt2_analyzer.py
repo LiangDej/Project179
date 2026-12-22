@@ -260,9 +260,13 @@ def confidence(drift_pct, rpe):
 
 
 def friel_zones(lthr, mhr):
+    """%LTHR bands clipped at MHR. v1.8.6: a band whose floor is already at or
+    above MHR is dropped (LTHR 188 × 1.06 = 199 > MHR 196 printed "199–195")."""
     out = []
     for name, lo, hi in FRIEL_ZONES:
         b_lo = round(lthr * lo)
+        if b_lo >= mhr:
+            continue
         b_hi = min(round(lthr * hi), mhr)
         out.append((name, b_lo, b_hi))
     return out
@@ -272,8 +276,11 @@ def daniels_zones(lthr, rhr, mhr):
     """Zones the tools WOULD use with this LTHR — the same config._build_zones
     (E = JD 79 % HRmax, T top = LTHR, M/I from athlete.json %HRR). v1.8.1:
     this used Friel %LTHR (E up to 0.89·LTHR = 163), not the v1.8 rules."""
-    b = _build_zones(rhr, mhr, lthr, _AJ.get("hr_zone_hrr_pct", {}))
-    return {"E": b["Z1_E"], "M": b["Z2_M"], "T": b["Z3_T"], "I": (b["Z4_I"][0], mhr)}
+    w = []
+    b = _build_zones(rhr, mhr, lthr, _AJ.get("hr_zone_hrr_pct", {}), w)
+    # v1.8.6: I shown as config's Z4_I (was I-floor→MHR, which also swallowed R)
+    return {"E": b["Z1_E"], "M": b["Z2_M"], "T": b["Z3_T"], "I": b["Z4_I"],
+            "R": b["Z5_R"], "_warnings": w}
 
 
 # ---------------------------------------------------------------------------
@@ -336,10 +343,12 @@ def report(act_id, date_str, a, rpe):
     # Recommended Daniels bands anchored on measured LTHR
     dz = daniels_zones(lthr, rhr, mhr)
     print(f"\n📋 เสนอ HR ZONES ใหม่ (anchor บน LTHR วัดจริง — Daniels E/M/T/I/R)")
-    labels = {"E": "Easy", "M": "Marathon", "T": "Threshold", "I": "Interval"}
-    for k in ("E", "M", "T", "I"):
+    labels = {"E": "Easy", "M": "Marathon", "T": "Threshold", "I": "Interval", "R": "Repetition"}
+    for k in ("E", "M", "T", "I", "R"):
         lo, hi = dz[k]
         print(f"   {k} {labels[k]:<10}: {lo}–{hi} bpm")
+    for _w in dz["_warnings"]:
+        print(f"   ⚠️  {_w}")
 
     # Friel cross-check table
     print(f"\n📊 Friel %LTHR cross-check (7-zone)")

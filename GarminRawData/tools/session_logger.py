@@ -757,9 +757,12 @@ def print_list(master: dict):
     for s in sorted(sessions, key=lambda x: x["date"], reverse=True):
         q_laps = len([l for l in (s.get("laps") or []) if l.get("role") == "quality"])
         tm     = "TM" if s.get("is_treadmill") else "  "
-        print(f"  {s['date']:<12} {s['session_type']:<12} {s['total_km']:>5.1f} "
-              f"{s.get('quality_km',0):>5.1f} {str(s.get('quality_hr_avg','—')):>5} "
-              f"{q_laps:>5}  {tm}")
+        # v1.8.6: save_analysis stubs (no lap log yet) have no total_km —
+        # s['total_km'] crashed the whole --summary on one stub record.
+        stub   = " stub" if s.get("_stub") else ""
+        print(f"  {s['date']:<12} {s['session_type']:<12} {s.get('total_km') or 0:>5.1f} "
+              f"{s.get('quality_km') or 0:>5.1f} {str(s.get('quality_hr_avg','—')):>5} "
+              f"{q_laps:>5}  {tm}{stub}")
     print(f"{'='*68}\n")
 
 
@@ -780,7 +783,7 @@ def print_trend(master: dict):
         print(f"  {'date':<12} {'km':>5} {'q_km':>5} {'hr_q':>6} {'laps':>5}")
         for s in sess_sorted:
             q_laps = len([l for l in (s.get("laps") or []) if l.get("role") == "quality"])
-            print(f"  {s['date']:<12} {s['total_km']:>5.1f} {s.get('quality_km',0):>5.1f} "
+            print(f"  {s['date']:<12} {s.get('total_km') or 0:>5.1f} {s.get('quality_km') or 0:>5.1f} "
                   f"{str(s.get('quality_hr_avg','—')):>6} {q_laps:>5}")
     print(f"{'='*68}\n")
 
@@ -803,7 +806,7 @@ def print_weeks(master: dict, n_weeks: int = 12):
         except (ValueError, TypeError):
             continue  # skip sessions with non-standard dates (e.g. "custom")
         ws = str(d - timedelta(days=d.weekday()))  # Monday
-        by_week[ws]["km"]       += s.get("total_km", 0)
+        by_week[ws]["km"]       += s.get("total_km") or 0
         by_week[ws]["sessions"] += 1
         by_week[ws]["types"].append(s["session_type"])
         if s["session_type"] not in ("easy",):

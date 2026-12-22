@@ -79,16 +79,35 @@ from jd_rules import (JD_E_MAX_PCT_HRMAX,            # noqa: E402
 #   T ceiling = LTHR (measured), by definition
 # ---------------------------------------------------------------------------
 _ZP_DEFAULT = {"M": 0.862, "I": 0.95}
+MIN_ZONE_WIDTH_BPM = 3      # v1.8.6: a zone narrower than this is a config error
+ZONE_WARNINGS: list = []    # filled by _build_zones; tools may print these
 
 
-def _build_zones(rhr: int, mhr: int, lthr: float, zp: dict) -> dict:
+def _build_zones(rhr: int, mhr: int, lthr: float, zp: dict, warn: list | None = None) -> dict:
+    """v1.8.6 guard: the bounds come from three independent sources (JD %HRmax,
+    %HRR, measured LTHR), so a new LTHR can land above the %HRR I ceiling —
+    LTHR 188 with I = 95 %HRR = 188 gave Z4_I (188, 188) and every interval
+    was silently classified as T. Each zone is now kept ≥ MIN_ZONE_WIDTH_BPM
+    wide (pushing the upper bound up, never above MHR) and a warning is
+    recorded instead of failing quietly."""
+    w = warn if warn is not None else []
     hrr = mhr - rhr
     e_hi = int(round(mhr * JD_E_MAX_PCT_HRMAX))
     m_hi = rhr + int(hrr * zp.get("M", _ZP_DEFAULT["M"]))
     t_hi = int(lthr)
     i_hi = rhr + int(hrr * zp.get("I", _ZP_DEFAULT["I"]))
-    return {"Z1_E": (rhr, e_hi), "Z2_M": (e_hi, m_hi), "Z3_T": (m_hi, t_hi),
-            "Z4_I": (t_hi, i_hi), "Z5_R": (i_hi, mhr)}
+    lo, out = rhr, []
+    for name, hi in (("Z1_E", e_hi), ("Z2_M", m_hi), ("Z3_T", t_hi), ("Z4_I", i_hi)):
+        if hi - lo < MIN_ZONE_WIDTH_BPM:
+            fixed = min(lo + MIN_ZONE_WIDTH_BPM, mhr - MIN_ZONE_WIDTH_BPM)
+            w.append(f"{name} {lo}–{hi} bpm narrower than {MIN_ZONE_WIDTH_BPM} bpm "
+                     f"(LTHR {int(lthr)}, MHR {mhr}, RHR {rhr}) → upper bound set to {fixed}; "
+                     f"check athlete.json lthr / hr_zone_hrr_pct")
+            hi = max(fixed, lo)
+        out.append((name, (lo, hi)))
+        lo = hi
+    out.append(("Z5_R", (lo, mhr)))
+    return dict(out)
 
 
 def _zone_list(b: dict) -> list:
@@ -106,7 +125,9 @@ def _zone_pct(b: dict, rhr: int, hrr: int) -> dict:
 
 
 HR_ZONE_BOUNDS = _build_zones(ATHLETE["rhr"], ATHLETE["mhr"], ATHLETE["lthr"],
-                              _AJ.get("hr_zone_hrr_pct", {}))
+                              _AJ.get("hr_zone_hrr_pct", {}), ZONE_WARNINGS)
+for _w in ZONE_WARNINGS:
+    print(f"⚠️  HR zone config: {_w}", file=_sys.stderr)
 HR_ZONES = _zone_list(HR_ZONE_BOUNDS)
 ZONE_PCT = _zone_pct(HR_ZONE_BOUNDS, ATHLETE["rhr"], ATHLETE["hrr"])
 

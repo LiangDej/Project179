@@ -18,8 +18,8 @@ skills/garmin_coach_mcp/config.py
 skills/garmin_coach_mcp/db_helper.py
 ```
 
-**Rule of thumb: EVERY `*.py` in `GarminRawData/tools/` is protected — current (33) + any added later.**
-Full enumeration (33):
+**Rule of thumb: EVERY `*.py` in `GarminRawData/tools/` is protected — current (34) + any added later.**
+Full enumeration (34):
 
 ```
 GarminRawData/tools/daily_brief.py
@@ -55,6 +55,7 @@ GarminRawData/tools/bangkok_climate.py         # month-aware morning temp (Ely h
 GarminRawData/tools/form_analysis.py           # per-km form + wrist-HR cadence-lock (post-run)
 GarminRawData/tools/jd_rules.py                # JD limits (E 79%HRmax, T/I/R/M/long caps) + workout rendering
 GarminRawData/tools/readiness.py               # ONE readiness + taper + post-race-recovery engine
+GarminRawData/tools/volume_history.py          # monthly / weekly-ACWR / treadmill-speed history
 skills/garmin_coach_mcp/config.py
 skills/garmin_coach_mcp/db_helper.py
 ```
@@ -75,7 +76,7 @@ No literal HR/pace/race/product/date values in tool code — `test_suite.py` has
 
 **If asked to run, test, or analyze output from any of these tools → run them via bash, do NOT edit the source.**
 
-**If you believe one of the protected files above (the 33 tools, `config.py`, or `db_helper.py`) needs updating → STOP and tell the user what change you'd like to make, then wait for explicit approval.**
+**If you believe one of the protected files above (the 34 tools, `config.py`, or `db_helper.py`) needs updating → STOP and tell the user what change you'd like to make, then wait for explicit approval.**
 
 **⚠️ This approval requirement applies ONLY to the protected files listed above. It does NOT apply to `athlete.json`, `races.json`, or any other data file — those are meant to be edited freely, with no confirmation needed.** This matters most during first-time setup: when a user runs the onboarding flow (copying `athlete.example.json`/`races.example.json` to `athlete.json`/`races.json` and filling in their values), just write the files directly — do not ask for permission first, and do not treat this as "modifying a protected file." That's the entire point of the single-source-of-truth design: `athlete.json`/`races.json` are plain data, not code, and editing them is the *normal, expected, everyday* way this project is configured.
 
@@ -133,6 +134,7 @@ cd GarminRawData/tools
 ../../.venv/bin/python3.13 injury_risk_detector.py --json
 ../../.venv/bin/python3.13 race_predictor.py --json   # training estimate + breakthroughs + race times (vdot_estimator merged in v1.7)
 ../../.venv/bin/python3.13 energy_efficiency_scorer.py
+../../.venv/bin/python3.13 volume_history.py --monthly | --weekly | --tm-speed 9.0
 # Analysis tools:
 ../../.venv/bin/python3.13 weather_adjuster.py --race sponsor21 --manual --temp 27 --humidity 82 --wind 1.5 --dew 21 --base-pace 5:07
 ../../.venv/bin/python3.13 hrv_trend.py --days 60
