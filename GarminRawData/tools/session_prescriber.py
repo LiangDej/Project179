@@ -145,6 +145,8 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     if ra["decision"] == "REST":
         s.update(label="🛌 REST" if day_type == "rest" else "🔴 REST (readiness)",
                  workout="พักผ่อน 100% ห้ามซ้อมเด็ดขาด", nutrition=DAY_NUTRITION["rest"])
+        if wd in (wi.get("dropped_days") or []):
+            s["note"] = f"พักเพื่อคุมระยะรวมให้อยู่ที่เป้า {weekly:g} km (elliptical เบาๆ ได้ถ้าอยากขยับ)"
     elif day_type == "strength":
         if ra["decision"] == "MODIFY":
             s.update(label="🟡 Mobility Only (BB ต่ำ)", workout=_ROUTINES["mobility"])

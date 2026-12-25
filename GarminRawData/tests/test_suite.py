@@ -395,7 +395,10 @@ def consistency_tests():
                     and p["end"] >= active_date - timedelta(days=20)
                     and p["end"] <= active_date]
     check("phases: taper ends on active race date (peak never covers race day)",
-          any(p["end"] == active_date for p in taper_phases),
+          # a Monday race opens its own (recovery) week → taper ends the Sunday before
+          any(p["end"] == active_date for p in taper_phases)
+          or (active_date.weekday() == 0
+              and any(p["end"] == active_date - timedelta(days=1) for p in taper_phases)),
           f"active_race={active_date_str}, taper_ends={[p['end'].isoformat() for p in taper_phases]}")
 
     race_specific_on_race_day = [p for p in config.TRAINING_PHASES
@@ -1175,6 +1178,80 @@ def v181_tests():
                                                               target_monday=_d(2027, 3, 8))["sessions"]))
 
 
+def _planned_week_km(sp, monday):
+    """Sum of the km the athlete is actually told to run that week (race excluded)."""
+    total = 0.0
+    plan = sp.generate_week_plan("x", None, "unknown", "none", target_monday=monday)
+    for s_ in plan["sessions"]:
+        x = s_.get("spec") or {}
+        if s_["type"] == "race" or not x:
+            continue
+        total += (s_.get("quality_km", 0) + 4) if x["type"] in ("T", "I", "R", "M", "combo") else (x.get("km") or 0)
+    return plan["season"]["km_target"], total
+
+
+def v19_tests():
+    """Plan integrity to the last race: the DAYS must add up to the WEEK."""
+    print("\n--- v1.9 plan integrity ---")
+    from datetime import date as _d, timedelta as _td
+    import re as _re
+    import config
+    import session_prescriber as sp
+    import training_planner as tp
+    import race_pace_planner as rpp
+    import nutrition_calculator as nc
+
+    bad, m = [], _d.today() - _td(days=_d.today().weekday())
+    while config.TRAINING_PHASES and m <= config.TRAINING_PHASES[-1]["end"]:
+        ph = config.get_current_phase(m)
+        if ph and ph.get("weekly_km"):
+            tgt, got = _planned_week_km(sp, m)
+            if got - tgt > max(3.5, 0.08 * tgt):
+                bad.append(f"{m} {tgt}->{got:.0f}")
+        m += _td(days=7)
+    check("v1.9 every planned week: daily km add up to the weekly target", not bad, "; ".join(bad))
+
+    # synthetic weeks — independent of the personal plan
+    presc = {"quality1": {"quality_km": 6.0, "spec": {"type": "T"}},
+             "quality2": {"quality_km": 0.0, "spec": {"type": "easy", "km": 15}}}
+    ws0 = {0: "rest", 1: "quality1", 2: "easy", 3: "quality2", 4: "easy", 5: "easy+strides", 6: "long"}
+    far = _d(2031, 1, 6)
+    ws, e, dr = tp._fit_week(ws0, far, 68, 32, presc)
+    check("v1.9 fit week: 15 km medium-long run counted, Friday dropped first",
+          dr and dr[0] == 4 and abs(32 + 10 + 15 + e * sum(v.startswith("easy") for v in ws.values()) - 68) <= 3.5,
+          f"{ws} easy={e}")
+    ws, e, dr = tp._fit_week(ws0, far, 100, 32, presc)
+    check("v1.9 fit week: roomy week drops nothing", dr == [] and ws == ws0)
+    ws, _, _ = tp._fit_week(ws0, far, 0, 10, presc)
+    check("v1.9 fit week: target 0 = full rest week", set(ws.values()) == {"rest"})
+    ph = {"long_weeks": {"2031-01-06": 22, "2031-01-13": {"km": 32, "m_finish_km": 8}}}
+    check("v1.9 long_weeks override: number / dict / none",
+          tp._long_override(ph, far) == {"km": 22} and tp._long_override(ph, _d(2031, 1, 13))["m_finish_km"] == 8
+          and tp._long_override(ph, _d(2031, 1, 20)) is None)
+
+    fm = next((k for k, r in rpp.RACES.items() if r["distance_km"] >= 30), None)
+    if fm:
+        p = rpp.plan_race(fm, None, None, None)
+        fac = config.ATHLETE.get("fm_endurance_factor") or 1.0
+        check("v1.9 marathon pace plan default = VDOT time x endurance factor",
+              abs(p["goal_min"] - p["lab_min"] * fac) < 0.2, f"{p['goal_min']} vs {p['lab_min']}x{fac}")
+        check("v1.9 marathon pace plan: --goal still wins", rpp.plan_race(fm, 240, None, None)["goal_min"] == 240)
+
+    tools = Path(tp.__file__).parent
+    for k, r in tp.RACE_TARGETS.items():
+        if r["date"] < _d.today() + _td(days=28):
+            continue
+        out = subprocess.run([sys.executable, "training_planner.py", "--race", k], cwd=tools,
+                             capture_output=True, text=True).stdout
+        check(f"v1.9 season table reaches race week ({k})", "RACE" in out and "Peak week" in out)
+        want = nc.RACE_CONFIG[k]["temp_c"]
+        if want is not None:
+            out = subprocess.run([sys.executable, "nutrition_calculator.py", "--race", k], cwd=tools,
+                                 capture_output=True, text=True).stdout
+            got = _re.search(r"\|\s+([\d.]+)°C", out)
+            check(f"v1.9 nutrition uses the race's own temperature ({k})", bool(got) and float(got.group(1)) == float(want))
+
+
 def main():
     _require_athlete_data()
     print("=" * 60)
@@ -1208,6 +1285,7 @@ def main():
     v172_tests()
     v18_tests()
     v181_tests()
+    v19_tests()
 
     passed = sum(1 for _, ok, _ in _RESULTS if ok)
     total  = len(_RESULTS)

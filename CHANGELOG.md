@@ -2,6 +2,22 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [1.9] — 2026-12-25
+
+### Fixed
+- **The days of a week did not add up to the week's target (`training_planner.week_plan`).** Why: an "easy" quality2 (the 13–15 km medium-long run) was counted as 4 km of warm-up, and the 6 km easy-day minimum pushed deload/taper weeks over. A 68 km peak week really prescribed 81 km and a 53 km deload week 65 km. `_fit_week` now counts real km and turns plain easy days into rest (last one first) when the minimum still overshoots. `weekly_km` excludes race km.
+- **Season table stopped 8 weeks before a far race.** Why: a 32-week limit hid race-specific and taper. It now runs through race week; a Monday race no longer loses its race week.
+- **`race_pace_planner` marathon plan was too fast.** Why: without `--goal` it used the pure VDOT time and ignored `fm_endurance_factor`, contradicting `race_predictor`. It now defaults to the personal time and shows race goals; `--goal` still wins and warns when faster than current form.
+- **`nutrition_calculator` assumed 27 °C / 82 % for every race.** Weather now defaults to `races.json` `expected_*`; missing values → asks instead of guessing.
+
+### Added
+- `training_plan.json` phase `long_weeks`: explicit long run (and M finish) per week, so big and small long runs can alternate. `weekly_km: [0, 0]` = full rest week.
+- `nutrition_calculator`: hint when a >150 min race plan is under 60 g carbohydrate/h.
+- `athlete.json` `long_run_nutrition.*.in_run` (optional) is shown on long-run days.
+
+### Prevention
+- `test_suite.py`: every planned week's daily km must match its target; season table must reach race week; pace/nutrition defaults must come from the race and athlete data. The suite was green before because nothing summed the days.
+
 ## [1.8.7] — 2026-12-22
 
 ### Fixed

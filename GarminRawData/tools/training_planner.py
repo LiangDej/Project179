@@ -58,6 +58,8 @@ STRETCH_FACTOR   = 1.13  # peak plan = historical peak + 13% realistic stretch
 DELOAD_FACTOR    = 0.80  # deload week = 80% of that week's peak
 WU_CD_KM         = 4     # warm-up + cool-down around a quality session
 EASY_MIN_KM, EASY_MAX_KM = 6, 14
+SHAKEOUT_KM = 3       # day before a race (= session_prescriber)
+OVER_TARGET_PCT = 0.05  # planned days may exceed the week target by this much …
 PRE_RACE_LONG_GUARD_DAYS = 3  # race ≤3 days after Sunday → no long that Sunday (= session_prescriber)
 
 # Generic taper science (Mujika & Padilla): volume drops progressively as % of
@@ -240,9 +242,9 @@ _SHORT = {"strength": "Str", "rest": "REST", "quality1": "Q1", "quality2": "Q2",
           "easy": "E", "easy+strides": "E+strides"}
 
 
-def _build_session_schedule(q_max: int, long_km) -> tuple[str, str]:
+def _build_session_schedule(q_max: int, long_km, structure: dict | None = None) -> tuple[str, str]:
     """(schedule_str, quality_days) for the season table — from weekly_structure."""
-    ws = weekly_structure(q_max)
+    ws = structure or weekly_structure(q_max)
     parts, qd = [], []
     for i, d in enumerate(_DAY_ORDER):
         t = ws[i]
@@ -302,7 +304,7 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         q_max = presc.get("quality_max", 1)
         q1 = presc.get("quality1") or {"type": "-"}
         q2 = presc.get("quality2")
-        sched_str, _ = _build_session_schedule(q_max, wp["long_km"])
+        sched_str, _ = _build_session_schedule(q_max, wp["long_km"], wp["structure"])
         qual_str = f"{q1['type']}+{q2['type']}" if (q_max >= 2 and q2) else q1["type"]
         sessions = sched_str.replace("Q1", q1["type"]).replace("Q2", q2["type"] if q2 else "")
         # Race early next week (e.g. Monday) → Sunday long sits right before it;
@@ -315,8 +317,7 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         marker = ""
         if week_start <= race_date <= week_end:
             marker = "🏁 RACE"
-            km = 0
-            sessions = f"🏁 {race['name']} — {race_date}"
+            sessions = f"🏁 {race['name']} — {race_date} (km = ไม่รวมระยะแข่ง)"
         elif wp["is_deload"]:
             marker = "🔄 deload"
         elif km == peak_km and phase_name not in ("taper", "recovery"):
@@ -404,6 +405,67 @@ def _phase_week_km(phase_info: dict, monday: date) -> tuple[int, bool]:
     return int(round(raw * (DELOAD_FACTOR if deload else 1.0))), deload
 
 
+def _long_override(phase_info: dict | None, monday: date) -> dict | None:
+    """Explicit long run for one week — training_plan.json phase "long_weeks":
+    {"<Monday>": km} or {"<Monday>": {"km": km, "m_finish_km": km}}.
+    A straight start→peak line cannot alternate big and small long runs."""
+    v = ((phase_info or {}).get("long_weeks") or {}).get(monday.isoformat())
+    if v is None:
+        return None
+    return dict(v) if isinstance(v, dict) else {"km": v}
+
+
+def _fit_week(ws: dict, monday: date, km_target: float, long_km: float,
+              presc: dict) -> tuple[dict, int, list]:
+    """(structure, easy_km, dropped weekdays) so the DAYS add up to km_target.
+
+    v1.9: an "easy" quality2 (13–15 km medium-long run) was counted as 4 km of
+    warm-up, and EASY_MIN_KM pushed deload/taper weeks over target: the 68 km
+    Berlin peak week really added up to 81 km, a 53 km deload week to 65.
+    Now real km are counted, and when the easy-day minimum still overshoots,
+    plain easy days become rest, last one first (Friday in the default week).
+    Race km are not part of km_target.
+    """
+    ws = dict(ws)
+    if km_target <= 0:   # full rest week (after a marathon)
+        return {i: "rest" for i in ws}, EASY_MIN_KM, [i for i, t in ws.items() if t != "rest"]
+    races = {r["date"] for r in RACE_TARGETS.values()}
+
+    def fixed(i, t):
+        """km already decided for that day; None = an easy day we can size."""
+        d = monday + timedelta(days=i)
+        if t == "rest" or t == "strength" or d in races:
+            return 0
+        if d + timedelta(days=1) in races:
+            return SHAKEOUT_KM
+        if t == "long":
+            near = any(0 < (r - d).days <= PRE_RACE_LONG_GUARD_DAYS for r in races)
+            return None if near else long_km
+        if t in ("quality1", "quality2"):
+            q = presc.get(t) or {}
+            spec = q.get("spec") or {}
+            if not spec:
+                return None
+            if spec.get("type") in ("easy", "E+strides"):
+                return spec.get("km") or EASY_MIN_KM
+            return q.get("quality_km", 0) + WU_CD_KM
+        return None
+
+    dropped = []
+    while True:
+        vals = {i: fixed(i, t) for i, t in ws.items()}
+        base = sum(v for v in vals.values() if v)
+        n = sum(1 for v in vals.values() if v is None)
+        easy = max(EASY_MIN_KM, min(EASY_MAX_KM, round(max(0, km_target - base) / max(1, n))))
+        over = base + n * easy - km_target
+        can = [i for i, v in vals.items() if v is None and ws[i] == "easy"]
+        # only drop when it lands closer to the target than keeping the day
+        if not can or over <= km_target * OVER_TARGET_PCT or over <= easy / 2:
+            return ws, easy, dropped
+        ws[can[-1]] = "rest"
+        dropped.append(can[-1])
+
+
 def week_plan(monday: date = None, race_key: str | None = None,
               race_date: date | None = None) -> dict:
     """ONE computation of a training week (phase, volume, long run, quality,
@@ -459,6 +521,11 @@ def week_plan(monday: date = None, race_key: str | None = None,
     presc     = render_prescription(phase_name, weekly_km=km_target)
     q_max     = presc.get("quality_max", 1)
     long_plan = progressive_long_km(phase_info, monday) if phase_info else presc.get("long_km", 16)
+    override  = _long_override(phase_info, monday)
+    if override:
+        long_plan = override["km"]
+        if "m_finish_km" in override:
+            presc["long_spec"] = {**(presc.get("long_spec") or {}), "m_finish_km": override["m_finish_km"]}
     long_km, long_capped = long_plan, None
     long_rule = (phase_info or {}).get("long_rule", "general")
     if phase_name not in ("taper", "recovery"):
@@ -468,12 +535,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
             long_km = max(EASY_MIN_KM, int(cap))
             long_capped = f"Long {long_plan}→{long_km} km ({why})"
 
-    ws = weekly_structure(q_max)
-    q_km = sum((presc.get(f"quality{i}") or {}).get("quality_km", 0) + WU_CD_KM
-               for i in (1, 2) if f"quality{i}" in ws.values())
-    easy_days = sum(1 for v in ws.values() if v in ("easy", "easy+strides"))
-    remaining = max(0, km_target - long_km - q_km)
-    easy_km   = max(EASY_MIN_KM, min(EASY_MAX_KM, round(remaining / max(1, easy_days) / 2) * 2))
+    ws, easy_km, dropped = _fit_week(weekly_structure(q_max), monday, km_target, long_km, presc)
 
     return {
         "week_num":     week_idx + 1,
@@ -492,6 +554,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
         "phase_info":   phase_info,
         "prescription": presc,
         "structure":    ws,
+        "dropped_days": dropped,
     }
 
 
@@ -592,8 +655,11 @@ def main():
 
     target_date = date.fromisoformat(args.date) if args.date else RACE_TARGETS[args.race]["date"]
     today = date.today()
-    weeks_to_race = max(4, (target_date - today).days // 7)
-    num_weeks = args.weeks or min(weeks_to_race + 1, 32)
+    # Through race week itself. v1.9: a 32-week limit cut off the last 8 weeks
+    # before Berlin (race-specific + taper), and counting from today instead of
+    # Monday dropped the race week of a Monday race.
+    this_monday = today - timedelta(days=today.weekday())
+    num_weeks = args.weeks or max(4, (target_date - this_monday).days // 7 + 1)
 
     if args.chart:
         build_chart(args.race, target_date, num_weeks)

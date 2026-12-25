@@ -59,6 +59,7 @@ def _build_races() -> dict:
                 "stations_km":      stations,
                 "terrain":          r.get("terrain", "flat"),
                 "default_goal_min": r.get("goal_min"),
+                "goal_tiers":       {k2: v2 for k2, v2 in (r.get("goal_tiers") or {}).items() if v2},
                 "expected_temp_c":  r.get("expected_temp_c", 27),
             }
         return out
@@ -71,6 +72,7 @@ RACES = _build_races()
 
 # Pace adjustment for elevation grade (sec/km per % grade)
 # Based on Jack Daniels / Minetti (2002) approximation
+MARATHON_MIN_KM = 30.0  # from here the endurance factor applies
 GRADE_FACTOR    = 8.0   # +8 sec/km per +1% uphill
 DOWNHILL_FACTOR = 6.0   # -6 sec/km per -1% downhill
 
@@ -245,9 +247,16 @@ def plan_race(race_key: str, goal_min: float | None, vdot_override: float | None
     race = RACES[race_key]
     vdot = vdot_override or ATHLETE["vdot"]
 
+    # v1.9: a marathon plan without --goal used the pure VDOT prediction (3:54
+    # at VDOT 39) and ignored the athlete's measured endurance factor — the
+    # same athlete's real marathons were 17 % slower. Use the personal time.
+    lab_min = round(_vdot_to_race_pace(vdot, race["distance_km"]) * race["distance_km"] / 60, 1)
+    factor  = float(ATHLETE.get("fm_endurance_factor") or 1.0) if race["distance_km"] >= MARATHON_MIN_KM else 1.0
+    personal_min = round(lab_min * factor, 1)
+    basis = "goal" if goal_min is not None else ("personal" if factor > 1 else "vdot")
     if goal_min is None:
-        predicted_pace = _vdot_to_race_pace(vdot, race["distance_km"])
-        goal_min = round(predicted_pace * race["distance_km"] / 60, 1)
+        goal_min = personal_min
+        predicted_pace = goal_min * 60 / race["distance_km"]
     else:
         predicted_pace = goal_min * 60 / race["distance_km"]
 
@@ -271,6 +280,11 @@ def plan_race(race_key: str, goal_min: float | None, vdot_override: float | None
         "vdot":             vdot,
         "goal_time":        _fmt_time(goal_min * 60),
         "goal_min":         goal_min,
+        "basis":            basis,
+        "lab_min":          lab_min,
+        "personal_min":     personal_min,
+        "endurance_factor": factor,
+        "race_goals":       race.get("goal_tiers") or ({"A": race["default_goal_min"]} if race.get("default_goal_min") else {}),
         "projected_finish": _fmt_time(total_sec),
         "target_pace_avg":  _fmt_pace(predicted_pace),
         "has_elevation":    bool(elevation_points),
@@ -307,7 +321,17 @@ def print_plan(p: dict):
     print(f"🏁 RACE PACE PLAN — {p['race_name']}")
     print(f"   Date: {p['race_date']}  |  VDOT: {p['vdot']}")
     print(f"   Goal: {p['goal_time']}  |  Target: {p['target_pace_avg']}")
-    print(f"   Projected finish (lab): {p['projected_finish']}")
+    print(f"   Projected finish: {p['projected_finish']}  (ผลรวมของ segment ด้านล่าง)")
+    if p["endurance_factor"] > 1:
+        print(f"   VDOT ล้วน {_fmt_time(p['lab_min'] * 60)} × endurance factor {p['endurance_factor']:g} "
+              f"= ฟอร์มจริงวันนี้ {_fmt_time(p['personal_min'] * 60)}")
+        if p["basis"] == "personal":
+            print("   ℹ️  แผนนี้ใช้ฟอร์มจริงวันนี้ — ดูแผนตามเป้า: --goal <นาที>")
+        elif p["goal_min"] < p["personal_min"] - 1:
+            print(f"   ⚠️  เป้านี้เร็วกว่าฟอร์มจริงวันนี้ {_fmt_time((p['personal_min'] - p['goal_min']) * 60)} นาที "
+                  "— ใช้ได้เมื่อผ่าน checkpoint แล้วเท่านั้น")
+    if p["race_goals"]:
+        print("   เป้าใน races.json: " + " | ".join(f"{k} {_fmt_time(v * 60)}" for k, v in p["race_goals"].items()))
     if p.get('heat_adj_finish'):
         print(f"   🌡️  Heat-adjusted ({p['heat_temp_c']}°C, +{p['heat_pct']:.0f}%): {p['heat_adj_finish']}  ← realistic")
     if p['has_elevation']:

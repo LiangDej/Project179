@@ -52,6 +52,9 @@ def _build_race_config() -> dict:
                 "dist_km": r["dist_km"],
                 "stations": r.get("stations_km") or [6, 12, 18],
                 "default_duration_min": dur,
+                "temp_c": r.get("expected_temp_c"),
+                "humidity": r.get("expected_humidity"),
+                "dew_c": r.get("expected_dew_c"),
             }
         return out
     except Exception:
@@ -61,6 +64,11 @@ def _build_race_config() -> dict:
         return {}
 
 RACE_CONFIG = _build_race_config()
+
+# Carbohydrate for races over ~2.5 h: 60 g/h is the usual starting target
+# (Jeukendrup 2014; up to 90 g/h with glucose+fructose and gut training).
+CARB_TARGET_G_HR  = 60
+CARB_LONG_RACE_MIN = 150
 
 # ---------------------------------------------------------------------------
 # Sweat rate model — ACSM / Sawka 2007
@@ -245,6 +253,10 @@ def build_schedule_plan(race_key: str, temp_c: float, humidity_pct: float,
     print(f"   รวม: {ELEC} {p['n_prevo']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na "
           f"= {p['replace_pct']}% of loss")
     print(f"   คาร์บระหว่างวิ่ง: {p['in_race_gels']} ซอง × {GEL_CARB_G} g ≈ {carb_hr} g/hr")
+    if duration_min > CARB_LONG_RACE_MIN and carb_hr < CARB_TARGET_G_HR:
+        gap_km = GEL_CARB_G / CARB_TARGET_G_HR * rc["dist_km"] / hrs
+        print(f"   🟡 แข่งยาว >{CARB_LONG_RACE_MIN} นาที เป้า ~{CARB_TARGET_G_HR} g/hr = {GEL} 1 ซองทุก ~{gap_km:.1f} km "
+              f"— ต้องซ้อมกระเพาะใน long run ก่อน ห้ามลองวันแข่ง")
     print()
     print("📊 Verdict:")
     if p["replace_pct"] < 40:
@@ -360,9 +372,10 @@ def main():
     from race_registry import active_race_key
     _ak = active_race_key()
     parser.add_argument("--race", default=(_ak if _ak in _rc else (_rc[0] if _rc else None)), choices=_rc)
-    parser.add_argument("--temp",       type=float, default=27.0)
-    parser.add_argument("--humidity",   type=float, default=82.0)
-    parser.add_argument("--dew",        type=float, default=21.0)
+    parser.add_argument("--temp",       type=float, default=None,
+                        help="°C (default: races.json expected_temp_c)")
+    parser.add_argument("--humidity",   type=float, default=None)
+    parser.add_argument("--dew",        type=float, default=None)
     parser.add_argument("--duration",   type=float, default=None,
                         help="Estimated race duration (min) — defaults to race preset")
     parser.add_argument("--mode", choices=["auto", "schedule", "stations"], default="auto",
@@ -386,6 +399,16 @@ def main():
         print(f"🏃 Calibrated sweat rate: {sr} L/hr  (Montain et al. 2007)")
         print(f"   บันทึกค่านี้ไว้เปรียบเทียบกับ model estimate ใน build_plan()")
         return
+
+    # v1.9: every race used to default to 27 °C / 82 % — Berlin (15 °C) got a
+    # Bangkok sweat loss. Weather now comes from the race itself.
+    _rcw = RACE_CONFIG[args.race]
+    for _a, _k in (("temp", "temp_c"), ("humidity", "humidity"), ("dew", "dew_c")):
+        if getattr(args, _a) is None:
+            setattr(args, _a, _rcw[_k])
+    if args.temp is None or args.humidity is None:
+        print(f"❌ ไม่มีอากาศของ {args.race} — ใส่ expected_temp_c / expected_humidity ใน races.json หรือระบุ --temp --humidity")
+        sys.exit(1)
 
     duration = args.duration or RACE_CONFIG[args.race]["default_duration_min"]
     mode = args.mode

@@ -173,7 +173,8 @@ def _day_nutrition(src: dict | None = None) -> dict:
     def _fuel(d):
         if not d:
             return pre or "-"
-        return f"{pre + ' + ' if pre else ''}{d.get('pre_60min', '')} (T-60) → {d.get('pre_15min', '')} (T-15)"
+        return (f"{pre + ' + ' if pre else ''}{d.get('pre_60min', '')} (T-60) → {d.get('pre_15min', '')} (T-15)"
+                + (f" → ระหว่างวิ่ง: {d['in_run']}" if d.get("in_run") else ""))
     out = {
         "quality1": _fuel(q), "quality2": _fuel(q), "long": _fuel(lo),
         "easy": sn.get("easy", pre or "-"), "easy+strides": sn.get("easy", pre or "-"),
