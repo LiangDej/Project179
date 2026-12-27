@@ -41,8 +41,8 @@ try:
         for k, r in load_races().items() if r.get("active", True)
     }
     DEFAULT_RACE = active_race_key()
-except Exception:
-    print("❌ race_registry unavailable — check GarminRawData/races.json exists and is valid")
+except (KeyError, TypeError, ValueError) as e:
+    print(f"❌ races.json: {type(e).__name__} {e} — every race needs name, dist_km and date")
     print("   Fix: cp GarminRawData/races.example.json GarminRawData/races.json")
     sys.exit(1)
 

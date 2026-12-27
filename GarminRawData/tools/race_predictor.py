@@ -26,6 +26,7 @@ from __future__ import annotations
 import sys
 import json
 import math
+import re
 import argparse
 from pathlib import Path
 from datetime import date, datetime, timedelta
@@ -57,7 +58,9 @@ def _goals_from_race(race: dict) -> dict:
     if not tiers and race.get("goal_min"):
         tiers = {"A": race["goal_min"]}
     out = {k: {"label": _fmt_goal(float(v)), "minutes": float(v)} for k, v in sorted(tiers.items())}
-    if "A" in out and race.get("goal_label"):
+    typed = re.search(r"\d:[0-5]\d", str(race.get("goal_label") or ""))
+    stale = typed and "A" in out and typed.group() not in out["A"]["label"]     # goal_min changed, the label did not
+    if "A" in out and race.get("goal_label") and not stale:
         out["A"]["label"] = race["goal_label"].split("|")[0].replace("A:", "").strip() or out["A"]["label"]
     return out
 

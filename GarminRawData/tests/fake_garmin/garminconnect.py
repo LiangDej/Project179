@@ -61,7 +61,7 @@ class Garmin:
     def get_activity_splits(self, activity_id):
         return {"activityId": int(activity_id), "eventDTOs": [], "lapDTOs": [
             {"lapIndex": i + 1, "distance": x["km"] * 1000, "duration": x["sec"], "movingDuration": x["sec"],
-             "averageSpeed": x["km"] * 1000 / x["sec"], "averageHR": x["hr"], "maxHR": x["hr"] + 4, "averageRunCadence": 170,
+             "averageSpeed": x["km"] * 1000 / x["sec"], "averageHR": x["hr"], "maxHR": x["hr"] and x["hr"] + 4, "averageRunCadence": 170,
              "groundContactTime": 252, "strideLength": 100, "verticalRatio": 8.4, "intensityType": x["kind"]}
             for i, x in enumerate(self._run(activity_id)["laps"])]}
 
@@ -70,15 +70,16 @@ class Garmin:
         run = self._run(activity_id)
         begin = dt.datetime.fromisoformat(run["startTimeLocal"]).timestamp()
         t = metres = 0
-        hr, points = run["laps"][0]["hr"] - 25, []
+        beats = run["laps"][0]["hr"] is not None          # None = recorded without heart rate
+        hr, points = (run["laps"][0]["hr"] or 100) - 25, []
         for lap in run["laps"]:
             speed = lap["km"] * 1000 / lap["sec"]
             for _ in range(max(1, int(lap["sec"] // 5))):
                 t, metres = t + 5, metres + speed * 5
-                goal = lap["hr"] * (1 + .03 * (t / run["duration"] - .5)) if lap["kind"] == "ACTIVE" else lap["hr"]
+                goal = (lap["hr"] or 100) * (1 + .03 * (t / run["duration"] - .5)) if lap["kind"] == "ACTIVE" else lap["hr"] or 100
                 hr += (goal - hr) * .12
                 wobble = (t * 7) % 5 - 2
-                points.append({"metrics": [(begin + t) * 1000, metres, speed * (1 + wobble * .006), round(hr + wobble * .4),
+                points.append({"metrics": [(begin + t) * 1000, metres, speed * (1 + wobble * .006), round(hr + wobble * .4) if beats else None,
                                            85 + wobble * .3, 252 + wobble, 8.4, 100, t, t]})
         return {"activityId": int(activity_id), "activityDetailMetrics": points,
                 "metricDescriptors": [{"metricsIndex": i, "key": key} for i, key in enumerate(DETAIL_KEYS)]}
@@ -124,3 +125,28 @@ class Garmin:
 
     def get_workouts(self, *a):
         return []
+
+
+# ---- FAKE_FAULT: what goes wrong today (simulate_mess.py)
+def _raise(error):
+    def call(self, *a, **k):
+        with open(os.environ["FAKE_CLOUD"] + ".tries", "a", encoding="utf-8") as f:
+            f.write("x")
+        raise error
+    return call
+
+
+_FAULTS = {"limit": GarminConnectTooManyRequestsError("429 Too Many Requests"), "network": GarminConnectConnectionError("connection reset"),
+           "password": GarminConnectAuthenticationError("401 Unauthorized")}
+_fault = os.environ.get("FAKE_FAULT")
+if _fault in _FAULTS:
+    Garmin.login = _raise(_FAULTS[_fault])
+elif _fault == "health":
+    for _name in ("get_stats", "get_user_summary", "get_body_battery", "get_hrv_data", "get_sleep_data", "get_stress_data"):
+        setattr(Garmin, _name, _raise(_FAULTS["network"]))
+elif _fault == "details":
+    Garmin.get_activity_details = _raise(_FAULTS["network"])
+elif _fault == "processing":
+    Garmin.get_activity_details = lambda self, i, *a, **k: {"activityId": int(i), "metricDescriptors": None, "activityDetailMetrics": None}
+elif _fault == "no_laps":
+    Garmin.get_activity_splits = lambda self, i: {"activityId": int(i), "lapDTOs": []}

@@ -22,7 +22,7 @@ COACH_MCP = BASE_DIR.parent / "skills" / "garmin_coach_mcp"
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(COACH_MCP))
 
-from config import ATHLETE, DAY_NUTRITION, LTHR_ESTIMATED  # noqa: E402
+from config import ATHLETE, DAY_NUTRITION, LTHR_ESTIMATED, PLAN_IS_EXAMPLE  # noqa: E402
 # ONE readiness engine + ONE day prescription (v1.8) — re-exported for callers/tests
 from readiness import (readiness_assess, readiness_decision,  # noqa: E402,F401
                        RHR_WARN_DELTA, RHR_HIGH_DELTA, active_races, active_taper)
@@ -103,6 +103,10 @@ def main():
     if countdowns:
         print("🏁 " + "  |  ".join(c.strip() for c in countdowns))
 
+    if PLAN_IS_EXAMPLE:
+        print(tr("⚠️  You have no training_plan.json, so weekly km and workouts below follow the example plan. Make yours: python scripts/make_plan.py --write",
+                 "⚠️  ยังไม่มี training_plan.json ระยะรวมและ workout ด้านล่างจึงมาจากแผนตัวอย่าง สร้างของคุณ: python scripts/make_plan.py --write"))
+
     # --- Health Data ---
     print(f"\n{SEP}")
     print(f"{'📦 cache' if args.offline else '📡 Garmin live'}...")
@@ -147,9 +151,11 @@ def main():
     try:
         from activity_loader import ACTS_FILE
         if ACTS_FILE.exists():
-            _sync_age_days = (date.today() - date.fromtimestamp(ACTS_FILE.stat().st_mtime)).days
+            _stamp = Path.home() / ".config" / "garmin-coach" / "last_sync"     # touched even when there was no new run
+            _synced = max(f.stat().st_mtime for f in (ACTS_FILE, _stamp) if f.exists())
+            _sync_age_days = (date.today() - date.fromtimestamp(_synced)).days
             if _sync_age_days >= 1:
-                print(tr(f"\n⚠️  DATA_STATUS: the last activity synced is {_sync_age_days} days old — run fetch_incremental.py before trusting CTL/ATL/weekly volume below",
+                print(tr(f"\n⚠️  DATA_STATUS: the last sync was {_sync_age_days} days ago — run fetch_incremental.py before trusting CTL/ATL/weekly volume below",
                          f"\n⚠️  DATA_STATUS: กิจกรรมล่าสุด sync มา {_sync_age_days} วันก่อน — "
                       f"รัน fetch_incremental.py ก่อนเชื่อ CTL/ATL/weekly volume ด้านล่าง"))
     except Exception:

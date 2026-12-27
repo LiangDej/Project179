@@ -79,6 +79,7 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install --quiet -r requirements.txt
       - run: python GarminRawData/tests/simulate_season.py --diary diary
+      - run: python GarminRawData/tests/simulate_mess.py
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -77,7 +77,7 @@ Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.p
 | **After a run** | `post_session_analyzer.py` · `form_analysis.py` · `session_logger.py` · `skill_sync.py` · `energy_efficiency_scorer.py` · `lt2_analyzer.py` |
 | **Trends** | `daily_brief.py` · `training_load.py` · `volume_history.py` · `weekly_load_report.py` · `form_tracker.py` · `injury_risk_detector.py` · `hrv_trend.py` · `sleep_correlator.py` · `heat_acclimation.py` · `season_summary.py` |
 | **Race** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
-| **Data** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
+| **Data** | `garmin_client.py` · `user_files.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
 | **Formulas** | `vdot_math.py` · `fitness_check.py` · `treadmill_pace_model.py` · `climate.py` |
 | **Helpers** | `i18n.py` (English/Thai output) · `units.py` (miles and °F) · `get_python.sh` · `check_before_push.sh` |
 
@@ -85,7 +85,7 @@ Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.p
 `fetch_partner_wellness.py` reads a second account and keeps it separate. `scripts/demo.py` runs the coach on made-up
 data, `scripts/doctor.py` checks a setup, `scripts/set_home.py` stores the weather of your city and `scripts/make_plan.py`
 builds the season plan. `tests/simulate_runners.py` checks one morning of 100 made-up runners;
-`tests/simulate_season.py` lets eight people use the coach every day until after their race.
+`tests/simulate_season.py` lets eight people use the coach every day until after their race, and `tests/simulate_mess.py` breaks one thing at a time (odd recordings, Garmin down, typing mistakes).
 
 ## 6. Where to make a change
 

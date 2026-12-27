@@ -57,7 +57,8 @@ def sync() -> bool:
         r = _run(j, capture_output=True, text=True)
         if r.returncode:
             ok = False
-            tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [tr("unknown reason",
+            lines = (r.stderr or r.stdout or "").strip().splitlines()
+            tail = [next((x for x in reversed(lines) if "❌" in x), lines[-1]).split("❌")[-1].strip()] if lines else [tr("unknown reason",
                                                                                  "ไม่ทราบสาเหตุ")]
             print(tr(f"⚠️  sync {Path(j[0]).stem} failed: {tail[0]} — the numbers below may be old",
                      f"⚠️  sync {Path(j[0]).stem} ไม่สำเร็จ: {tail[0]} — ตัวเลขด้านล่างอาจเก่า"))

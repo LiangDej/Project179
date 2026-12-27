@@ -24,7 +24,7 @@ def athlete_file_value(key: str):
     """One value from athlete.json, None if there is no usable file.
     For modules that must work before config.py can load."""
     try:
-        return json.loads(ATHLETE_FILE.read_text(encoding="utf-8")).get(key)
+        return json.loads(ATHLETE_FILE.read_text(encoding="utf-8-sig")).get(key)
     except (OSError, ValueError):
         return None
 

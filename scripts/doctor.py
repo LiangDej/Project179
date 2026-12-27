@@ -34,7 +34,7 @@ def report(ok: bool, what: str, fix: str = "", required: bool = True) -> bool:
 
 def read_json(path: Path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
 

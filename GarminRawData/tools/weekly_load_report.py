@@ -131,8 +131,8 @@ def analyze_week(acts, start, end, quality_map: dict | None = None):
         "zones": zones,
         "q_sessions": q_sessions,
         "lr_dist": round(lr_dist, 1),
-        "lr_avg_hr": int(lr_avg_hr),
-        "lr_max_hr": int(lr_max_hr),
+        "lr_avg_hr": int(lr_avg_hr or 0),
+        "lr_max_hr": int(lr_max_hr or 0),
         "lr_min": round(lr_min, 1),
     }
 

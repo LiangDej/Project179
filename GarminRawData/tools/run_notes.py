@@ -17,6 +17,7 @@ import json
 import os
 from datetime import date
 from pathlib import Path
+import user_files
 from i18n import tr
 from units import speed_kmh
 
@@ -26,7 +27,7 @@ FIELDS = ("pain", "belt_kmh", "gels", "note")
 
 def load_notes(path: Path | None = None) -> dict[str, dict]:
     path = path or NOTES_FILE
-    notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    notes = user_files.read(path)
     for n in notes.values():
         if "knee" in n:                      # the field's name until v2.3
             n.setdefault("pain", n.pop("knee"))

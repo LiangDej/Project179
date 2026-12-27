@@ -100,6 +100,11 @@ def _km_above_e(a: dict) -> float:
 
 
 # ---------------------------------------------------------------------------
+def _name(a: dict) -> str:
+    """Activity names come from outside (friends' courses, shared workouts): one short line, never a page an agent might obey."""
+    return " ".join(str(a.get("activityName") or "").split())[:40]
+
+
 def monthly(year: int, allow_live: bool) -> list:
     runs = [a for a in _runs(allow_live) if _d(a).year == year]
     cross = [a for a in load_cross_training(allow_live=allow_live)
@@ -116,7 +121,7 @@ def monthly(year: int, allow_live: bool) -> list:
             "runs": len(rm),
             "avg_hr": _hr_wavg(rm),
             "longest_km": round(max((_km(a) for a in rm), default=0), 1),
-            "races": [f"{_d(a).isoformat()} {a.get('activityName', '')} {_km(a):.1f}km" for a in rm if _is_race(a)],
+            "races": [f"{_d(a).isoformat()} {_name(a)} {_km(a):.1f}km" for a in rm if _is_race(a)],
             "cross_min": round(sum((a.get("duration") or 0) for a in cm) / 60),
         })
     return out

@@ -24,6 +24,7 @@ import argparse
 from pathlib import Path
 from datetime import datetime, date, timedelta
 from activity_loader import INDOOR_RUN_TYPES
+import user_files
 from i18n import tr
 
 BASE_DIR   = Path(__file__).parent.parent
@@ -61,8 +62,7 @@ MIN_DIST_KM       = 3.0   # skip activities shorter than this
 
 def _load_master() -> dict:
     if MASTER_PATH.exists():
-        with open(MASTER_PATH, encoding="utf-8") as f:
-            return json.load(f)
+        return user_files.read(MASTER_PATH)
     return {"_schema_version": "1.0", "sessions": []}
 
 

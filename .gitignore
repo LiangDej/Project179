@@ -30,6 +30,7 @@ Thumbs.db
 # Large Garmin activity dump (regenerated from Garmin Connect, not source of truth)
 GarminRawData/running_activities_all.json
 GarminRawData/running_activities_all.json.sha256
+GarminRawData/*.broken.json
 GarminRawData/cross_training_all.json
 
 # Garmin health/lap cache (lives in ~/.config/garmin-coach/ but just in case)

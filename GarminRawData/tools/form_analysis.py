@@ -40,13 +40,13 @@ def _val(row, idx):
 
 def extract_samples(data: dict) -> list[dict]:
     """Activity-details metrics → list of per-sample dicts (moving samples only)."""
-    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors", [])}
+    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors") or []}
     ix = {k: desc.get(k) for k in (
         "directHeartRate", "sumDistance", "directSpeed", "directRunCadence",
         "directDoubleCadence", "directGroundContactTime", "directVerticalRatio",
         "directStrideLength", "sumElapsedDuration", "sumDuration")}
     out = []
-    for m in data.get("activityDetailMetrics", []):
+    for m in data.get("activityDetailMetrics") or []:
         row = m.get("metrics", [])
         spd = _val(row, ix["directSpeed"])
         if not spd or spd < MIN_SPEED_MPS:
@@ -200,9 +200,9 @@ def detect_strides(data: dict) -> dict | None:
 
 def hr_outside(data: dict, start_s: float, end_s: float) -> list:
     """HR samples outside [start_s, end_s] of timer time."""
-    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors", [])}
+    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors") or []}
     out = []
-    for m in data.get("activityDetailMetrics", []):
+    for m in data.get("activityDetailMetrics") or []:
         row = m.get("metrics", [])
         hr, t = _val(row, desc.get("directHeartRate")), _val(row, desc.get("sumDuration"))
         if hr and t is not None and not start_s <= t <= end_s:

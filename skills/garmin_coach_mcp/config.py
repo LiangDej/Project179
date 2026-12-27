@@ -7,29 +7,24 @@ Edit DATA, not this file: athlete.json (athlete), races.json (races),
 training_plan.json (season phases + workout specs). This module only derives.
 """
 from datetime import date, timedelta
-import json as _json
+import sys as _sys
 from pathlib import Path as _Path
+
+_TOOLS_DIR = _Path(__file__).resolve().parent.parent.parent / "GarminRawData" / "tools"
+if str(_TOOLS_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_TOOLS_DIR))
+import user_files as _user_files          # noqa: E402
 
 # ---------------------------------------------------------------------------
 # SINGLE SOURCE OF TRUTH for athlete-mutable values: GarminRawData/athlete.json
 # After a TT/race, edit THAT json (or run post_race_updater.py) — NOT this file.
-# config.py derives HR zones + paces + ZONE_PCT from it. The literals below are
-# FALLBACKS, used only if athlete.json is missing/corrupt.
+# config.py derives HR zones + paces + ZONE_PCT from it. Missing = the example
+# file; broken = stop (another runner's heart rates are worse than no answer).
 # ---------------------------------------------------------------------------
 _ATHLETE_JSON = _Path(__file__).resolve().parent.parent.parent / "GarminRawData" / "athlete.json"
 
 
-def _load_athlete_json() -> dict:
-    """athlete.json, else athlete.example.json (fresh clone) — never literals here."""
-    for f in (_ATHLETE_JSON, _ATHLETE_JSON.with_name("athlete.example.json")):
-        try:
-            return _json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-    return {}
-
-
-_AJ = _load_athlete_json()
+_AJ = _user_files.clean_athlete(_user_files.read(_ATHLETE_JSON, _ATHLETE_JSON.with_name("athlete.example.json")))
 _missing = [k for k in ("vdot", "rhr", "mhr") if not _AJ.get(k)]
 if _missing:
     raise SystemExit(f"❌ athlete.json: fill in {', '.join(_missing)} (docs/setup.md, step 3)")
@@ -74,10 +69,6 @@ ATHLETE["hrr"] = ATHLETE["mhr"] - ATHLETE["rhr"]   # derived
 # Shared pure helpers live in GarminRawData/tools (vdot_math = JD formulas,
 # jd_rules = JD limits + workout rendering) — imported, never duplicated here.
 # ---------------------------------------------------------------------------
-import sys as _sys
-_TOOLS_DIR = _Path(__file__).resolve().parent.parent.parent / "GarminRawData" / "tools"
-if str(_TOOLS_DIR) not in _sys.path:
-    _sys.path.insert(0, str(_TOOLS_DIR))
 from i18n import tr          # noqa: E402
 from vdot_math import jd_paces as _jd_paces          # noqa: E402
 from jd_rules import (JD_E_MAX_PCT_HRMAX,            # noqa: E402
@@ -244,12 +235,14 @@ _GRD = _Path(__file__).resolve().parent.parent.parent / "GarminRawData"
 
 
 def _load_plan() -> dict:
-    for f in (_GRD / "training_plan.json", _GRD / "training_plan.example.json"):
-        try:
-            return _json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-    return {"phases": [], "prescriptions": {}}
+    plan = _user_files.read(_GRD / "training_plan.json", _GRD / "training_plan.example.json",
+                            {"phases": [], "prescriptions": {}})
+    _user_files.check_dates("training_plan.json", ((p.get("key", "phase"), p) for p in plan.get("phases", [])), ("start", "end"))
+    return plan
+
+
+# True = the user has a profile but no plan of their own, so the targets are the example's
+PLAN_IS_EXAMPLE = _ATHLETE_JSON.exists() and not (_GRD / "training_plan.json").exists()
 
 
 def _phase(p: dict) -> dict:

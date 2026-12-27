@@ -209,6 +209,44 @@ def garmin_get(fn, *args, **kwargs):
 # ---------------------------------------------------------------------------
 # Client factory
 # ---------------------------------------------------------------------------
+FAILED_LOGIN = SESSION_DIR / "login_failed.json"
+_LOGIN_PAUSE_S = {"password": 600, "limit": 900, "network": 60, "mfa": 600}
+
+
+def login_problem(error: str) -> str:
+    """password | limit | network — each needs different advice."""
+    e = error.lower()
+    if "429" in e or "too many" in e:
+        return "limit"
+    return "password" if any(w in e for w in ("401", "403", "unauthorized", "password", "credential")) else "network"
+
+
+def _login_message(kind: str, error: str) -> str:
+    if kind == "mfa":            # the message is already complete; asking again would mail another code
+        return error
+    return {
+        "password": tr(f"❌ Garmin refused the login: {error}\n  Check username/password in {SECURE_ENV_PATH}",
+                       f"❌ Garmin ไม่ให้ login: {error}\n  ตรวจสอบ username/password ใน {SECURE_ENV_PATH}"),
+        "limit":    tr(f"❌ Garmin asks us to slow down: {error}\n  Your password is fine. Wait 15 minutes, then try again",
+                       f"❌ Garmin ขอให้เว้นระยะ: {error}\n  รหัสผ่านไม่ได้ผิด รอ 15 นาทีแล้วลองใหม่"),
+        "network":  tr(f"❌ Garmin cannot be reached: {error}\n  Check the internet connection; Garmin may also be down",
+                       f"❌ ต่อ Garmin ไม่ได้: {error}\n  เช็คอินเทอร์เน็ต หรือ Garmin อาจล่มอยู่"),
+    }[kind]
+
+
+def recent_login_failure() -> str | None:
+    """One coach command starts several programs. Without this each would try the same
+    wrong password again, and Garmin locks accounts for that. A newer .env clears it."""
+    try:
+        f = json.loads(FAILED_LOGIN.read_text(encoding="utf-8"))
+        age = time.time() - f["at"]
+        if 0 <= age < _LOGIN_PAUSE_S[f["kind"]] and SECURE_ENV_PATH.stat().st_mtime < f["at"]:
+            return _login_message(f["kind"], f["error"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
 def _make_client(mfa_code: str | None = None):
     """สร้าง Garmin client ใหม่พร้อม tokenstore directory approach
 
@@ -226,6 +264,14 @@ def _make_client(mfa_code: str | None = None):
 
     username, password = _load_credentials()
     SESSION_DIR.mkdir(parents=True, exist_ok=True)
+    try:                                  # password and token: for this user account only
+        SESSION_DIR.chmod(0o700)
+        SECURE_ENV_PATH.chmod(0o600)
+    except OSError:
+        pass
+    known = None if mfa_code or sys.stdin.isatty() else recent_login_failure()
+    if known:
+        raise RuntimeError(known)
 
     def _prompt_mfa():
         # Called by garminconnect only when the account actually needs a
@@ -266,11 +312,14 @@ def _make_client(mfa_code: str | None = None):
         client.login()
         logger.info(tr("✅ Garmin fresh login succeeded", "✅ Garmin fresh login สำเร็จ"))
     except Exception as e:
-        raise RuntimeError(
-            tr(f"❌ Garmin login failed: {e}\n  Check username/password in ~/.config/garmin-coach/.env",
-               f"❌ Garmin login ล้มเหลว: {e}\n"
-            "  ตรวจสอบ username/password ใน ~/.config/garmin-coach/.env")
-        )
+        if "MFA/2FA" in str(e):           # already says what to do
+            FAILED_LOGIN.write_text(json.dumps({"at": time.time(), "kind": "mfa", "error": str(e)}), encoding="utf-8")
+            raise
+        error = str(e).replace(password, "***").splitlines()[0][:200] if str(e) else type(e).__name__
+        kind = login_problem(error)
+        FAILED_LOGIN.write_text(json.dumps({"at": time.time(), "kind": kind, "error": error}), encoding="utf-8")
+        raise RuntimeError(_login_message(kind, error)) from None
+    FAILED_LOGIN.unlink(missing_ok=True)
 
     # บันทึก token ลง tokenstore directory
     try:

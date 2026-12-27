@@ -85,6 +85,7 @@ flowchart TD
 - **Tested on runners who are not me.** Every change runs against 100 made-up runners, from 3 runs a week to 100 km, 5K to
   marathon, sick, injured or with missing data. None may get two hard days in a row or a hard day while sore.
   Eight more use the coach every day for two months: they skip runs, overdo it, catch the flu and go on holiday.
+  Another test breaks one thing at a time: no heart rate, a run recorded twice, Garmin down, a typing mistake in the settings.
 - **Rules are in one file:** [`coach_rules.json`](GarminRawData/coach_rules.json).
 
 More: [ARCHITECTURE.md](ARCHITECTURE.md) · [Tool reference](docs/tools.md) · [How plans are built](GarminRawData/TRAINING_PLAN_METHODOLOGY.md)

@@ -79,7 +79,11 @@ def fetch_activity(act_id):
     # 3. Download to SessionCache
     print(f"📡 Downloading session {act_id} from Garmin...")
     client = get_garmin_client()
-    data = client.get_activity_details(act_id)
+    try:
+        data = client.get_activity_details(act_id)
+    except Exception as e:
+        raise SystemExit(tr(f"❌ Garmin did not send this run ({e}). Nothing was analysed; try again in a few minutes.",
+                            f"❌ Garmin ไม่ส่งข้อมูลการวิ่งนี้ ({e}) ยังไม่ได้วิเคราะห์อะไร ลองใหม่ในอีกไม่กี่นาที"))
 
     # Attach summary DTO (for canonical avg pace — fixes TM speed-sample bias)
     try:
@@ -97,26 +101,53 @@ def fetch_activity(act_id):
     except Exception as e:
         print(f"⚠️  splits fetch failed: {e}")
 
-    with open(cache_file, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    # A run opened seconds after the upload, or on a bad connection, arrives in pieces.
+    # Keep it only when complete, or the half answer would come back for ever.
+    if data.get("activityDetailMetrics") and "_activitySummary" in data and "_activitySplits" in data:
+        with open(cache_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
     return data
+
+
+def _is_training(a: dict) -> bool:
+    """Not the walk home, the stretching, or a 200 m recording started by mistake."""
+    kind = (a.get("activityType") or {}).get("typeKey")
+    return kind in CROSS_TYPES or (kind in RUN_TYPE_KEYS and ((a.get("distance") or 0) >= 1000 or (a.get("duration") or 0) >= 600))
+
+
+def pick_latest(acts: list) -> tuple:
+    """(the session meant by "my last run", the others of that day)."""
+    acts = sorted(acts, key=lambda a: a.get("startTimeLocal") or "", reverse=True)
+    day = [a for a in acts if (a.get("startTimeLocal") or "")[:10] == (acts[0].get("startTimeLocal") or "")[:10]]
+    real = drop_double_recordings([a for a in day if _is_training(a)]) or day[:1]
+    return real[0], real[1:]
 
 
 def get_latest_activity_id():
     """Fetch latest activity from Garmin live (fixes stale cache bug)."""
+    today = date.today().isoformat()
     try:
         from garmin_client import get_client
-        client = get_client()
-        acts = client.get_activities(0, 1)
-        if acts:
-            return acts[0]["activityId"], acts[0]["startTimeLocal"]
+        acts = get_client().get_activities(0, 10)
     except Exception as e:
-        print(f"⚠️  Live fetch failed ({e}) — fallback to cache")
-    # Fallback: cache, but sort by startTimeLocal desc to avoid stale [0]
-    from activity_loader import load_activities_merged
-    acts_sorted = sorted(load_activities_merged(allow_live=False),
-                         key=lambda a: a.get("startTimeLocal", ""), reverse=True)
-    return acts_sorted[0]["activityId"], acts_sorted[0]["startTimeLocal"]
+        why = str(e).strip().lstrip("❌ ")
+        from activity_loader import load_load_activities
+        acts = [a for a in load_load_activities(allow_live=False) if (a.get("startTimeLocal") or "")[:10] == today]
+        if not acts:       # an older run would be reported as if it were today's
+            raise SystemExit(tr(f"❌ {why}\n  Today's run is not saved here yet, so nothing was analysed (--id analyses an older one).",
+                                f"❌ {why}\n  ยังไม่มีการวิ่งของวันนี้ในเครื่อง จึงยังไม่ได้วิเคราะห์อะไร (ใช้ --id ถ้าจะดูการวิ่งเก่า)"))
+        print(tr(f"⚠️  Garmin is not answering: using today's run as last synced ({why.splitlines()[0]})",
+                 f"⚠️  Garmin ไม่ตอบ: ใช้การวิ่งของวันนี้จาก sync ล่าสุด ({why.splitlines()[0]})"))
+    if not acts:
+        raise SystemExit(tr("❌ No activity on Garmin yet", "❌ ยังไม่มีกิจกรรมใน Garmin"))
+    a, others = pick_latest(acts)
+    if a["startTimeLocal"][:10] != today:
+        print(tr(f"⚠️  Nothing recorded today: this is the session of {a['startTimeLocal'][:10]}. Just finished? Sync the watch to the phone first.",
+                 f"⚠️  วันนี้ยังไม่มีการบันทึก นี่คือของวันที่ {a['startTimeLocal'][:10]} ถ้าเพิ่งวิ่งเสร็จให้ sync นาฬิกากับมือถือก่อน"))
+    for o in others:
+        print(tr(f"ℹ️  Same day, not analysed here: {(o.get('distance') or 0) / 1000:.1f} km at {o['startTimeLocal'][11:16]} (--id {o['activityId']})",
+                 f"ℹ️  วันเดียวกันที่ยังไม่ได้วิเคราะห์: {(o.get('distance') or 0) / 1000:.1f} km เวลา {o['startTimeLocal'][11:16]} (--id {o['activityId']})"))
+    return a["activityId"], a["startTimeLocal"]
 
 
 def get_activity_meta(act_id, data: dict | None = None):
@@ -132,7 +163,7 @@ def get_activity_meta(act_id, data: dict | None = None):
     return None, 0
 
 
-from activity_loader import INDOOR_RUN_TYPES, RUN_TYPES as RUN_TYPE_KEYS  # noqa: E402
+from activity_loader import CROSS_TYPES, INDOOR_RUN_TYPES, RUN_TYPES as RUN_TYPE_KEYS, drop_double_recordings  # noqa: E402
 
 
 def cross_training_report(act_id: int, data: dict) -> dict:
@@ -215,6 +246,13 @@ def is_easy_too_hard(laps: list, avg_hr: float, pace_min_km: float, is_treadmill
     return hard < rule["hard_min"] * 60
 
 
+def left_running_min(laps: list) -> int:
+    """Minutes the watch was still recording after the run (a long lap at less than 3 km/h at the end)."""
+    last = laps[-1] if laps else {}
+    sec, metres = last.get("duration") or 0, last.get("distance") or 0
+    return round(sec / 60) if sec >= 1200 and metres / sec < 3 / 3.6 else 0
+
+
 def _is_race_day(data: dict) -> bool:
     from readiness import active_races
     day = str(((data.get("_activitySummary") or {}).get("summaryDTO") or {}).get("startTimeLocal") or "")[:10]
@@ -258,8 +296,8 @@ def session_tags(session_type: str, km: float) -> list:
 
 
 def analyze(data):
-    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors", [])}
-    metrics = [m.get("metrics", []) for m in data.get("activityDetailMetrics", [])]
+    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors") or []}
+    metrics = [m.get("metrics") or [] for m in data.get("activityDetailMetrics") or []]
 
     hr_idx      = desc.get("directHeartRate")
     dist_idx    = desc.get("sumDistance")
@@ -288,6 +326,10 @@ def analyze(data):
     spds = [get_val(p, speed_idx) for p in active if get_val(p, speed_idx)]
     avg_speed = sum(spds) / len(spds) if spds else 0
     pace = 1000 / (avg_speed * 60) if avg_speed > 0 else 0
+
+    if not hrs:                 # no trace (still being processed, or none recorded): the averages may be there
+        _dto = (data.get("_activitySummary") or {}).get("summaryDTO") or {}
+        avg_hr, max_hr = int(_dto.get("averageHR") or 0), int(_dto.get("maxHR") or 0)
 
     # Canonical pace override from Garmin summary (fixes TM speed-sample bias)
     # Garmin's averageSpeed = distance / movingDuration → mathematically correct
@@ -343,7 +385,7 @@ def analyze(data):
     # ..." (see build_threshold/build_interval) — if that tag is on the
     # activity, it IS the prescribed type, no need to infer anything.
     _act_name = (data.get("_activitySummary") or {}).get("activityName") or ""
-    _tag_match = re.search(r"\bQuality\s+([EMTIR])\b", _act_name)
+    _tag_match = re.search(r"\bQuality\s+([EMTIR])(?=\s*(?:\d|—|$))", _act_name)   # not "Quality I had time for"
 
     # Priority 2 (no tag — manual/watch-recorded run): rep-window PACE (via
     # _classify_speed, auto-tracks VDOT), for genuine multi-rep interval/
@@ -391,7 +433,7 @@ def analyze(data):
             avg_cad, avg_pow, avg_gct = round(avg_cad), round(avg_pow), round(avg_gct)
             avg_vr, avg_stride = round(avg_vr, 1), round(avg_stride, 2)
             form_scope = "work_reps"
-    if (form_scope == "whole_session" and session_type == "Marathon Pace" and not _is_race_day(data)
+    if (form_scope == "whole_session" and session_type != "Easy Run" and type_key != "trail_running" and not _is_race_day(data)
             and is_easy_too_hard((_splits_for_type or {}).get("lapDTOs") or [], avg_hr, pace, is_treadmill)):
         session_type = "Easy Run"
     if _tag_match:
@@ -485,6 +527,11 @@ def analyze_easy_run(r):
     above_easy = z[1] + z[2] + z[3] + z[4]
     avg_hr = r.get("easy_avg_hr") or r["avg_hr"]
     hr_delta = avg_hr - ZONES[0][2]  # diff vs E ceiling (config)
+
+    if not avg_hr or not sum(z):
+        no_hr = (tr("— no heart rate in this recording, so the effort cannot be graded", "— ไม่มีข้อมูลหัวใจ จึงให้เกรดความหนักไม่ได้") if not avg_hr else
+                 tr("— Garmin has only the average so far; run this again in a few minutes", "— Garmin มีแค่ค่าเฉลี่ย ลองใหม่ในอีกไม่กี่นาที"))
+        return {"z1_e_pct": 0, "above_easy_pct": 0, "hr_trend": no_hr, "aerobic_efficiency": "—", "grade": no_hr}
 
     if z1_e >= EASY_GRADE_A_PCT and hr_delta <= 0:
         grade = tr("A ✅  — Perfect easy run, truly aerobic", "A ✅  — Easy run สมบูรณ์แบบ Truly aerobic")
@@ -1335,6 +1382,13 @@ def _run(args):
             print_cross_training(ct)
         return {"activity_id": act_id, "date": ct["date"], "cross_training": ct}
     r         = analyze(data)
+    if r["is_treadmill"] and not (((data.get("_activitySummary") or {}).get("summaryDTO") or {}).get("distance") or data.get("distance")):
+        print(tr("⚠️  Garmin has 0 km for this treadmill run, so it is missing from your weekly km. Type the distance from the display into Garmin Connect, then sync again.",
+                 "⚠️  Garmin บันทึกการวิ่งลู่นี้เป็น 0 km ระยะรวมสัปดาห์จึงขาดไป ใส่ระยะจากหน้าจอลู่ใน Garmin Connect แล้ว sync ใหม่"))
+    idle = left_running_min((data.get("_activitySplits") or {}).get("lapDTOs") or [])
+    if idle:
+        print(tr(f"⚠️  The last {idle} min were almost standing still: was the watch left on? Time, average pace and heart rate include it. Trim the activity in Garmin Connect, then sync again.",
+                 f"⚠️  {idle} นาทีสุดท้ายแทบไม่ขยับ ลืมกดหยุดนาฬิกาหรือเปล่า เวลา pace และหัวใจเฉลี่ยรวมช่วงนั้นด้วย ตัดออกใน Garmin Connect แล้ว sync ใหม่"))
 
     start_str, duration = get_activity_meta(act_id, data)
     if start_str:

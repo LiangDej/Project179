@@ -13,7 +13,7 @@ import sys
 import units
 from climate import athlete_file_value
 
-LANG = "th" if (os.environ.get("P179_LANG") or athlete_file_value("language")) == "th" else "en"
+LANG = "th" if str(os.environ.get("P179_LANG") or athlete_file_value("language") or "").strip().lower() in ("th", "thai") else "en"
 
 
 def tr(en, th):

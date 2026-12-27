@@ -58,6 +58,7 @@ How it fits together and what each file does: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 `.venv/bin/python GarminRawData/tests/simulate_runners.py --seed N` checks the coach against 100 made-up runners; run it after a change to planning, zones or readiness.
 `.venv/bin/python GarminRawData/tests/simulate_season.py` (about a minute) lets eight people use the coach every day until after their race; run it after a change to what a runner is told or how a run is graded.
+`.venv/bin/python GarminRawData/tests/simulate_mess.py` (seconds) breaks one thing at a time: odd recordings, Garmin down, mistakes in settings files. Run it after a change to loading, syncing or `post`.
 
 New tests come from real mistakes: found a wrong answer → write a test that fails, then fix it. CI uses the example data
 from `tests/make_fixtures.py`. The suite checks plausibility (results make physiological sense), formulas, consistency

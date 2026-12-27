@@ -30,6 +30,9 @@ import argparse
 from pathlib import Path
 from datetime import date
 
+import user_files
+from i18n import tr
+
 RACES_FILE = Path(__file__).resolve().parent.parent / "races.json"
 RACES_EXAMPLE = RACES_FILE.with_name("races.example.json")
 
@@ -40,22 +43,14 @@ def _read_file() -> Path:
 
 
 def load_races() -> dict:
-    """Return {key: race_dict}. Empty dict if file missing/corrupt."""
-    src = _read_file()
-    if not src.exists():
-        return {}
-    try:
-        data = json.loads(src.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {}
-    return data.get("races", {})
+    """Return {key: race_dict}. A broken file or date stops with the line to fix."""
+    races = _raw().get("races", {})
+    user_files.check_dates("races.json", ((k, r) for k, r in races.items() if r.get("active", True)), ("date",))
+    return races
 
 
 def _raw() -> dict:
-    try:
-        return json.loads(_read_file().read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {}
+    return user_files.read(_read_file())
 
 
 def get_race(key: str) -> dict:
@@ -74,7 +69,9 @@ def active_race_key() -> str:
     actives = list_races(active_only=True)
     if actives:
         return actives[0][0]
-    raise ValueError("No active race found — set 'active_race' or mark a race active:true in races.json")
+    raise SystemExit("❌ " + tr(
+        "races.json has no active race. No race yet? Add a 5 km time trial of your own about 12 weeks away: the plan needs a date to build towards.",
+        "races.json ไม่มีงานแข่งที่ active ยังไม่มีงานใช่ไหม ใส่ 5 km จับเวลาเองอีกราว 12 สัปดาห์ก็ได้ แผนต้องมีวันเป้าหมาย"))
 
 
 def active_race() -> dict:

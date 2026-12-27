@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), newest first. Every ver
 
 ## [2.4] — 2026-12-27
 
-Why: the coach had only ever been used by one runner. Running it as hundreds of made-up ones, from beginner to 100 km a week, showed where it still assumed that runner. Letting eight of them use it every day for two months showed what a single morning never does.
+Why: the coach had only ever been used by one runner. Running it as hundreds of made-up ones, from beginner to 100 km a week, showed where it still assumed that runner. Letting eight of them use it every day for two months showed what a single morning never does. Breaking one thing at a time showed where it stayed silent.
 
 ### Fixed
 - **Two hard days could land next to each other** with some choices of rest days. Hard sessions and the long run now always have a day between them.
@@ -28,6 +28,16 @@ Why: the coach had only ever been used by one runner. Running it as hundreds of 
 - High resting heart rate, low HRV and low Body Battery together still gave a short run. Together they now mean rest.
 - Mild pain on 8 of the last 21 days still allowed easy runs of 12 km. Runs are now 5 km at most, with advice to have it looked at, and hard days do not return on the first pain-free days.
 - Threshold sessions on a treadmill could be called easy, because the watch reads the belt too slow. The heart rate of the reps now decides.
+- **A typing mistake in `athlete.json` or `training_plan.json` silently switched the coach to the example runner**, heart-rate limits included. It now stops and names the line. Impossible values (max HR 18) and unknown day names stop too; `"42"`, `"Mon"` and a file saved by Windows Notepad simply work.
+- **When Garmin was down, `coach.py post` could report an older run as today's.** It now stops, and says so when the newest session is from another day.
+- **A wrong password was tried again by every tool in a command**, which can lock a Garmin account. It is tried once, then not for 10 minutes unless the login file changes. "Too many requests" and "no internet" no longer blame the password.
+- One run recorded by two devices counted twice in weekly distance and load.
+- After a run, `post` analysed the walk home or a 200 m recording started by mistake. Other sessions of the same day are now listed.
+- A run opened while Garmin was still processing it was saved half complete, for good.
+- A run without heart rate was graded "too hard" and stopped the weekly report. Easy pace with a very high heart rate was a quality session graded S.
+- A damaged run history gave a load of almost zero. It is put aside and downloaded again.
+- The login file and token could be read by other accounts on the computer.
+- A treadmill run of 0 km and a watch left running are pointed out. Obstacle runs count as runs; gravel rides and cross-country skiing count as load.
 - A first 10K whose longest planned run is under 6 km gets the same warning as longer races.
 - `coach.py post` without a Garmin login shows the reason instead of a traceback. Miles no longer change option names in help text.
 
@@ -37,12 +47,13 @@ Why: the coach had only ever been used by one runner. Running it as hundreds of 
 - `demo.py --bad-night`: the same made-up runner after a bad night. The long run becomes rest.
 - `simulate_runners.py`: 100 made-up runners with different bodies, weeks, races and habits, checked against safety rules.
 - `simulate_season.py`: eight people live with the coach from sign-up to 12 days after their race, through a pretend Garmin. They skip runs, overdo it, fall ill, go on holiday and type wrong values.
+- `simulate_mess.py`: 34 things that go wrong in real life, one at a time, with what the coach must and must not say.
 - `doctor.py` checks that heart rates make sense and that the plan reaches your race.
 - `coach.py race` shows your longest run and weekly average next to the predicted time, and warns close to the race when the long runs are missing.
 
 ### Prevention
 - `tools/tests/skill_test_cases.md` is now a short English checklist for how an AI agent should behave with the tools.
-- CI runs both simulations. Use `--seed N` for runners the code has never seen. Predicted times and threshold pace are tested against published values.
+- CI runs all three simulations. Use `--seed N` for runners the code has never seen. Predicted times and threshold pace are tested against published values.
 
 ## [2.3] — 2026-12-27
 

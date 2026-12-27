@@ -21,7 +21,8 @@ _NOT_IN_WORD = r"(?<![\w.:/])"
 
 def _load_units() -> str:
     from climate import athlete_file_value
-    return "imperial" if (os.environ.get("P179_UNITS") or athlete_file_value("units")) == "imperial" else "metric"
+    typed = str(os.environ.get("P179_UNITS") or athlete_file_value("units") or "").strip().lower()
+    return "imperial" if typed in ("imperial", "miles", "mile", "mi", "us") else "metric"
 
 
 def _pace(m) -> str:

@@ -23,6 +23,7 @@ BASE_DIR      = Path(__file__).parent
 TOOLS_DIR     = BASE_DIR / "tools"
 DATA_FILE     = str(BASE_DIR / "running_activities_all.json")
 CHECKSUM_FILE = DATA_FILE + ".sha256"
+REBUILD_DAYS  = 400     # a year of history plus the weeks the load numbers look back
 
 sys.path.insert(0, str(TOOLS_DIR))
 from i18n import tr          # noqa: E402
@@ -71,12 +72,19 @@ def _verify_checksum(filepath: str) -> bool:
         return True
 
 
-def load_existing_data() -> list:
+def load_existing_data() -> list | None:
+    """None = the file was damaged and has been put aside: rebuild it."""
     if not os.path.exists(DATA_FILE):
         return []
     _verify_checksum(DATA_FILE)
-    with open(DATA_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        return json.loads(Path(DATA_FILE).read_text(encoding="utf-8"))
+    except ValueError as e:                      # half-written or emptied, e.g. by a cloud-drive sync
+        aside = DATA_FILE.replace(".json", ".broken.json")
+        os.replace(DATA_FILE, aside)
+        logger.warning(tr(f"⚠️  The run history was damaged ({e}). Kept as {Path(aside).name}; downloading {REBUILD_DAYS} days again",
+                          f"⚠️  ประวัติการวิ่งเสีย ({e}) เก็บไว้เป็น {Path(aside).name} แล้วดึงใหม่ {REBUILD_DAYS} วัน"))
+        return None
 
 
 def save_data_atomic(activities: list):
@@ -99,6 +107,8 @@ def save_data_atomic(activities: list):
 # ---------------------------------------------------------------------------
 def fetch_and_sync(lookback_days: int):
     existing      = load_existing_data()
+    if existing is None:
+        existing, lookback_days = [], max(lookback_days, REBUILD_DAYS)
     existing_dict = {a.get("activityId"): a for a in existing}
 
     today      = datetime.now().date()

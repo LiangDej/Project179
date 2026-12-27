@@ -22,16 +22,17 @@ The live Garmin call is made once per process (memoized).
 """
 
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent.parent
 ACTS_FILE = BASE_DIR / "running_activities_all.json"
 CROSS_FILE = BASE_DIR / "cross_training_all.json"
 INDOOR_RUN_TYPES = {"treadmill_running", "indoor_running", "virtual_run"}   # no heat, pace from a belt
-RUN_TYPES = INDOOR_RUN_TYPES | {"running", "street_running", "trail_running", "track_running", "ultra_run"}
+RUN_TYPES = INDOOR_RUN_TYPES | {"running", "street_running", "trail_running", "track_running", "ultra_run", "obstacle_run"}
 CROSS_TYPES = {"elliptical", "indoor_cardio", "cycling", "indoor_cycling", "virtual_ride",
-               "road_biking", "mountain_biking", "lap_swimming", "open_water_swimming",
-               "indoor_rowing", "rowing", "stair_climbing"}
+               "road_biking", "mountain_biking", "gravel_cycling", "lap_swimming", "open_water_swimming",
+               "indoor_rowing", "rowing", "stair_climbing", "cross_country_skiing_ws", "skate_skiing_ws"}
 
 _LIVE_CACHE: dict = {}
 
@@ -60,9 +61,36 @@ def _read(path: Path) -> dict:
             for a in json.loads(path.read_text(encoding="utf-8")):
                 if a.get("activityId") is not None:
                     out[a["activityId"]] = a
-        except Exception:
-            pass
+        except (OSError, ValueError) as e:
+            import sys
+            from i18n import tr
+            print(tr(f"⚠️  {path.name} is damaged ({e}): weekly km and load are too low until the next sync",
+                     f"⚠️  ไฟล์ {path.name} เสีย ({e}): ระยะรวมและภาระซ้อมจะต่ำกว่าจริงจนกว่าจะ sync ใหม่"), file=sys.stderr)
     return out
+
+
+def _span(a: dict) -> tuple | None:
+    try:
+        start = datetime.fromisoformat(a["startTimeLocal"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return start, start + timedelta(seconds=a.get("duration") or 0)
+
+
+def drop_double_recordings(acts: list) -> list:
+    """One run, two devices (watch + phone, watch + treadmill): counted once (v2.4).
+    Nobody runs two runs at the same time, so of two that overlap for more than half
+    of the shorter one the better record stays: with heart rate first, then the longer."""
+    keep: list = []            # (activity, its time span)
+    for a in sorted(acts, key=lambda a: (not a.get("averageHR"), -(a.get("distance") or 0))):
+        s = _span(a)
+        for _, t in keep if s else ():
+            if t and (min(s[1], t[1]) - max(s[0], t[0])) > min(s[1] - s[0], t[1] - t[0]) / 2:
+                break
+        else:
+            keep.append((a, s))
+    ids = {id(a) for a, _ in keep}
+    return [a for a in acts if id(a) in ids]
 
 
 def load_activities_merged(limit: int = 80, allow_live: bool = True) -> list:
@@ -72,7 +100,7 @@ def load_activities_merged(limit: int = 80, allow_live: bool = True) -> list:
         for a in _live(limit):
             if _type(a) in RUN_TYPES and a.get("activityId") is not None:
                 acts[a["activityId"]] = a
-    return list(acts.values())
+    return drop_double_recordings(list(acts.values()))
 
 
 def load_cross_training(limit: int = 80, allow_live: bool = True) -> list:
