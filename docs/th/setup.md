@@ -1,0 +1,105 @@
+# ติดตั้ง
+
+ใช้เวลาราว 15 นาที ส่วนใหญ่คือรอโหลดประวัติการวิ่ง
+
+**ต้องมี:** นาฬิกา Garmin กับบัญชี Garmin Connect, Python 3.12 ขึ้นไป และ AI agent ที่รันคำสั่งบนเครื่องได้
+(Claude Code, Cursor, GitHub Copilot, Codex, Gemini CLI)
+
+> ChatGPT และแอป Gemini ใช้ไม่ได้ เพราะเชื่อมต่อ Garmin จากในระบบของมันไม่ได้
+
+## 1. ติดตั้ง
+
+```bash
+git clone https://github.com/LiangDej/Project179.git
+cd Project179
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python scripts/demo.py
+```
+
+บรรทัดสุดท้ายแสดงสรุปเช้าของนักวิ่งสมมติ ถ้าขึ้นมาแปลว่าติดตั้งสำเร็จ
+
+**Windows:** ใช้ `.venv\Scripts\python.exe` แทน `.venv/bin/python` ทุกที่ในหน้านี้ เทสต์อัตโนมัติยังไม่ครอบคลุม Windows ใช้ WSL จะชัวร์กว่า
+
+## 2. บัญชี Garmin
+
+รหัสอยู่ในเครื่องของคุณ นอกโฟลเดอร์โปรเจกต์
+
+```bash
+mkdir -p ~/.config/garmin-coach
+cp skills/garmin_coach_mcp/.env.example ~/.config/garmin-coach/.env
+chmod 600 ~/.config/garmin-coach/.env
+```
+
+เปิด `~/.config/garmin-coach/.env` แล้วใส่ `GARMIN_USERNAME` (อีเมล) กับ `GARMIN_PASSWORD` พิมพ์เอง อย่าวางรหัสผ่านในแชต AI
+
+**เปิดยืนยันตัวตนสองชั้นไว้?** login ครั้งแรกเองหนึ่งครั้ง:
+
+```bash
+cd GarminRawData/tools && ../../.venv/bin/python garmin_client.py --mfa 123456
+```
+
+## 3. ข้อมูลของคุณ
+
+เปิดโฟลเดอร์โปรเจกต์ใน agent แล้ววางข้อความนี้ มันจะถามทีละข้อและเขียนไฟล์ให้
+
+```
+I just cloned Project 179 — Garmin JD Running Coach.
+Please set me up as a new athlete. Ask me the following one by one:
+
+1. PB ของแต่ละระยะที่มี (5K / 10K / Half Marathon / Full Marathon) — ใส่เฉพาะระยะที่เคยแข่งจริง
+2. LTHR (Lactate Threshold HR) — ถ้าเคยทำ field test (เช่น Friel 30-min TT) มาก่อนบอกค่าได้เลย
+   ถ้าไม่เคยทำ บอกว่า "ไม่มี" — ห้ามเดาหรือปล่อยเป็นค่า default จากไฟล์ตัวอย่าง
+3. Resting HR (ตอนเช้าก่อนลุกจากเตียง) และ Max HR ที่เคยวัดได้จริง (จาก interval หนักๆ หรือ hill sprint)
+   — จำเป็นมาก ถ้าใช้ default ของคนอื่นอาจสั่ง HR zone ที่เกินตัวจริงและอันตราย
+4. น้ำหนักตัว (kg) และอายุ — ใช้คำนวณ nutrition และเป็น fallback ประเมิน MHR คร่าวๆถ้าไม่มีค่าจริง
+5. ซ้อมกี่วัน/สัปดาห์? วันไหนพักเต็มวัน (ไม่ซ้อมอะไรเลย)? มีวันเวท/strength ไหม วันไหน?
+6. มีอาการบาดเจ็บหรือจุดที่ต้องระวังตอนนี้ไหม? (ถ้าไม่มี บอกว่า "none" — ห้ามคัดลอกจุดเจ็บจากตัวอย่างใดๆ มาใส่)
+7. เป้าหมายแข่งหลัก (A-race): ระยะ, ชื่องาน, วันที่, เวลาเป้าหมาย
+8. มี B-race (tune-up) ไหม? ถ้ามี: ระยะ, วันที่
+9. วิ่ง treadmill หรือ outdoor เป็นหลัก?
+10. ระหว่างซ้อม/แข่งกินเกลือแร่หรือเจลไหม? ถ้ามี บอกยี่ห้อ + Na/carb ต่อหน่วยจากฉลาก (ถ้าไม่รู้ตัวเลขให้เช็คฉลากมาก่อน)
+    ถ้าไม่กินอะไรเลย บอกว่า "ไม่มี" ชัดเจน — ห้ามปล่อย placeholder text จากไฟล์ตัวอย่างค้างไว้
+
+จาก PB ที่ได้ ให้ประเมิน VDOT เบื้องต้น แล้วบอกว่า VDOT นี้สมเหตุสมผลกับ PB ทุกระยะไหม
+(เช่น 5K บอก VDOT 44 แต่ FM บอก VDOT 38 → ไม่ consistent → ควรเชื่อระยะไหน)
+จากนั้นแนะนำ TT แรกที่ควรวิ่ง (ระยะ + เป้า) เพื่อยืนยัน VDOT ก่อน lock training zones
+
+เมื่อได้ข้อมูลครบ ให้ copy athlete.example.json → athlete.json, races.example.json → races.json และ training_plan.example.json → training_plan.json
+แล้ว **overwrite ทุก field ที่เกี่ยวข้องด้วยคำตอบจริงของฉัน — ไม่เหลือ default/placeholder จากไฟล์ตัวอย่างค้างไว้แม้แต่ field เดียว**
+(รวมถึง pain_status, training_days_per_week, rest_days, strength_day,
+quality_nutrition/race_day_nutrition/long_run_nutrition — เขียนคำตอบจริงหรือ "none"/"not used" ทับให้หมด)
+จากนั้นรัน test suite ยืนยัน
+```
+
+คำตอบจะอยู่ใน `athlete.json`, `races.json` และ `training_plan.json` ซึ่ง git ไม่เก็บทั้งสามไฟล์
+
+## 4. ประวัติการวิ่ง
+
+```bash
+.venv/bin/python GarminRawData/fetch_incremental.py --lookback-days 90
+```
+
+ค่าความฟิตเป็นค่าเฉลี่ย 42 วัน ถ้าประวัติน้อยกว่านี้ สรุปช่วงแรกจะเตือนว่ายังเชื่อไม่ได้
+
+## 5. ตรวจสอบ
+
+```bash
+.venv/bin/python scripts/doctor.py --login
+```
+
+ขึ้นว่า **Ready** แล้วถาม agent ได้เลย: *"วันนี้ซ้อมอะไรดี"*
+
+## แก้ปัญหา
+
+| อาการ | วิธีแก้ |
+|---|---|
+| `No matching distribution found for garminconnect` | Python ต่ำกว่า 3.12 บน Mac ใช้ `brew install python@3.13` ลบ `.venv` แล้วใช้ `python3.13 -m venv .venv` |
+| รหัสถูกแต่ login ไม่ได้ | Garmin มักบล็อก cloud server (AWS, Colab, Replit) ให้รันที่บ้าน |
+| login ค้างหรือถามรหัส | เปิดยืนยันสองชั้นไว้ ดูข้อ 2 |
+| `429 Too Many Requests` | Garmin จำกัดจำนวนครั้ง รอหนึ่งชั่วโมง ยิ่ง login ซ้ำยิ่งนาน |
+| ขึ้นว่าข้อมูลน้อยเกินไป | ทำข้อ 4 |
+| อยากได้พยากรณ์อากาศสด | ใส่ `OPENWEATHER_API_KEY` (ฟรี) ใน `.env` เดียวกัน ถ้าไม่ใส่จะใช้ค่าเฉลี่ยรายเดือน |
+| ใช้ Claude Cowork (Linux sandbox) | รัน `bash setup_cowork_venv.sh` หนึ่งครั้ง |
+
+[Read in English](../setup.md)

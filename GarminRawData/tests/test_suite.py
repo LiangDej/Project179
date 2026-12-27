@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT      = Path(__file__).resolve().parent.parent.parent          # AntiGravity/
 TOOLS     = ROOT / "GarminRawData" / "tools"
 COACH_MCP = ROOT / "skills" / "garmin_coach_mcp"
-PYBIN     = ROOT / ".venv" / "bin" / "python3.13"
+PYBIN     = Path(sys.executable)   # the interpreter running the suite
 
 sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(COACH_MCP))
@@ -1391,15 +1391,37 @@ def v20_tests():
              if re.search(r"(?i)acwr[a-z_ ]*[<>=]+ *1\.[35]\b", re.sub(r"#.*|\"\"\"(?s:.*?)\"\"\"", "", p.read_text()))]
     check("v2 ACWR limits only in coach_rules.json", not typed, str(typed))
 
-    # ARCHITECTURE.md must describe the code that exists
-    arch = (tools.parent.parent / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    listed = set(re.findall(r"`([a-z_0-9]+\.(?:py|sh))`", arch.split("## 5.")[1].split("นอก `tools/`")[0]))
+    # Both architecture documents must describe the code that exists
+    repo = tools.parent.parent
     real = {p.name for p in tools.iterdir() if p.suffix in (".py", ".sh")}
-    check("v2 ARCHITECTURE.md lists every tool, and only real ones", listed == real, str(listed ^ real))
-    table = arch.split("## 3.")[1].split("## 4.")[0]
-    rows = {m[0]: set(re.findall(r"`([a-z_0-9]+)`", m[1])) for m in re.findall(r"^\| `(\w+)` \|[^|]*\|(.*)\|$", table, re.M)}
-    check("v2 ARCHITECTURE.md routes match coach_rules.json",
-          rows == {k: {Path(x["tool"]).stem for x in r["steps"]} for k, r in coach.ROUTES.items()}, str(rows))
+    routes = {k: {Path(x["tool"]).stem for x in r["steps"]} for k, r in coach.ROUTES.items()}
+    for doc, end in (("ARCHITECTURE.md", "Outside `tools/`"), ("docs/th/architecture.md", "นอก `tools/`")):
+        arch = (repo / doc).read_text(encoding="utf-8")
+        listed = set(re.findall(r"`([a-z_0-9]+\.(?:py|sh))`", arch.split("## 5.")[1].split(end)[0]))
+        check(f"v2 {doc} lists every tool, and only real ones", listed == real, str(listed ^ real))
+        table = arch.split("## 3.")[1].split("## 4.")[0]
+        rows = {m[0]: set(re.findall(r"`([a-z_0-9]+)`", m[1])) for m in re.findall(r"^\| `(\w+)` \|[^|]*\|(.*)\|$", table, re.M)}
+        check(f"v2 {doc} routes match coach_rules.json", rows == routes, str(rows))
+
+    # Links in the public documents must lead somewhere
+    broken = []
+    for md in [*repo.glob("*.md"), *(repo / "docs").rglob("*.md")]:
+        for link in re.findall(r"\]\(([^)#\s]+)", md.read_text(encoding="utf-8")):
+            if "://" not in link and not (md.parent / link).exists():
+                broken.append(f"{md.name}: {link}")
+    check("v2.1 every relative link in the docs works", not broken, str(broken))
+
+    # A new user's first commands: the demo and the setup check
+    demo = repo / "scripts" / "demo.py"
+    for route in ("brief", "week", "load", "race", "season"):
+        r = subprocess.run([sys.executable, str(demo), route], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        check(f"v2.1 demo {route} runs without a Garmin account", r.returncode == 0 and len(r.stdout) > 300, r.stderr[-300:])
+        if route == "brief":
+            check("v2.1 demo brief shows body data, not N/A", "N/A" not in r.stdout and "Body Battery" in r.stdout)
+    with tempfile.TemporaryDirectory() as home:
+        r = subprocess.run([sys.executable, str(repo / "scripts" / "doctor.py")], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60, env={**os.environ, "HOME": home, "USERPROFILE": home})
+        check("v2.1 doctor reports a missing Garmin login", r.returncode == 1 and "❌ Garmin login file" in r.stdout, r.stdout[-300:])
 
     # Real plan, real history
     rc, out = run_tool(["training_planner.py"])

@@ -1,104 +1,107 @@
-# Architecture — PROJECT 179
+# Architecture
 
-โค้ชวิ่งที่อ่านข้อมูล Garmin แล้วตอบตามหลัก Jack Daniels
-**หลักเดียวที่ต้องจำ: โค้ดคิดและตัดสินใจ, AI อธิบาย** (*code decides, the agent explains*)
+One idea explains most of this repository: **code decides, the agent explains.**
+[ภาษาไทย](docs/th/architecture.md)
 
-## 1. ภาพรวม
+## 1. Overview
 
 ```mermaid
 flowchart TD
-    U["Runner asks a question"] --> A["AI agent<br/>CLAUDE.md + coach skill"]
-    A -->|"one question = one route"| C["coach.py"]
-    C -->|"sync once"| G[("Garmin Connect")]
-    G --> D[("Synced data<br/>runs, cross-training, wellness")]
-    C -->|"only the steps in the route"| T["Tools"]
-    D --> T
-    S[("Settings<br/>athlete, races, plan, rules, notes")] --> T
-    T -->|"numbers + decision"| A
-    A -->|"explains"| U
+    Q["Runner asks a question"] --> A["AI agent picks one route"]
+    A --> C["coach.py syncs Garmin once"]
+    C --> T["Tools apply the rules"]
+    D[("Garmin data")] --> T
+    S[("Profile, races, plan, rules, notes")] --> T
+    T --> R["Numbers and one decision"]
+    R --> E["AI agent explains it"]
 ```
 
-## 2. การตัดสินใจมีเส้นเดียว
+## 2. One decision path
 
-ทุก tool ที่บอกว่า "วันนี้ควรวิ่งอะไร" ใช้เส้นนี้ จึงขัดกันเองไม่ได้
+Every tool that says what to run today uses this path, so two tools cannot give opposite advice.
 
 ```mermaid
-flowchart LR
-    N["run_notes<br/>pain score"] --> GATE["coach_gate<br/>pain today, km left this week"]
-    V["volume_history<br/>weekly km, ACWR"] --> GATE
-    P["training_planner<br/>planned week, JD limits"] --> SP
-    GATE --> R["readiness<br/>strictest rule wins"]
-    H["Body Battery, HRV, resting HR<br/>taper, race recovery"] --> R
-    R --> SP["session_prescriber<br/>writes the workout"]
-    SP --> O["brief / week plan"]
+flowchart TD
+    N["run_notes<br/>pain score"] --> G["coach_gate<br/>pain today, km left this week"]
+    V["volume_history<br/>weekly km, ACWR"] --> G
+    G --> R["readiness<br/>strictest rule wins"]
+    H["Body Battery, HRV, resting HR,<br/>taper, race recovery"] --> R
+    R --> P["session_prescriber<br/>writes the workout"]
+    W["training_planner<br/>planned week, Daniels limits"] --> P
+    P --> O["Daily brief and week plan"]
 ```
 
-`REST > MODIFY > CAUTION > GO` — กฎทุกข้อโหวต แล้วข้อที่เข้มที่สุดชนะ
-ข้อมูลร่างกายของวันนี้มีผลกับวันนี้เท่านั้น วันอื่นในสัปดาห์ใช้แค่แผน, อาการเจ็บ, taper และการฟื้นหลังแข่ง
+`REST > MODIFY > CAUTION > GO`: every rule votes and the strictest one wins. Today's body data affects today only.
+Later days use the plan, pain, taper and race recovery.
 
-## 3. เส้นทางของ `coach.py`
+ACWR is this week's load divided by the recent weekly average. High values mean a load spike.
 
-| Route | ใช้เมื่อ | Tool ที่รัน |
+## 3. Routes in `coach.py`
+
+| Route | When | Tools it runs |
 |---|---|---|
-| `brief` | ก่อนวิ่ง | `daily_brief` |
-| `post` | หลังวิ่งทุกแบบ | `post_session_analyzer` จำแนกประเภทครั้งเดียว แล้วเพิ่ม `energy_efficiency_scorer` (long) หรือ `race_predictor` + `skill_sync` (quality) |
-| `week` | ตารางสัปดาห์ | `session_prescriber` |
-| `load` | ระยะรวม + ACWR | `weekly_load_report`, `volume_history` |
-| `form` | ฟอร์มการวิ่ง | `form_tracker` |
-| `risk` | ความเสี่ยงเจ็บ | `injury_risk_detector` |
-| `race` | เป้าแข่งยังไปได้ไหม | `race_scoreboard` |
-| `season` | แผนทั้งฤดู | `training_planner` |
-| `note` | บันทึกเข่า / ลู่ / เจล | `run_notes` |
+| `brief` | Before a run | `daily_brief` |
+| `post` | After any run | `post_session_analyzer` classifies the run once, then adds `energy_efficiency_scorer` (long) or `race_predictor` + `skill_sync` (quality) |
+| `week` | Week plan | `session_prescriber` |
+| `load` | Distance and ACWR | `weekly_load_report`, `volume_history` |
+| `form` | Running form | `form_tracker` |
+| `risk` | Injury risk | `injury_risk_detector` |
+| `race` | Is the race goal realistic? | `race_scoreboard` |
+| `season` | Whole season | `training_planner` |
+| `note` | Save pain, treadmill speed, gels | `run_notes` |
 
-เส้นทางเก็บเป็นข้อมูลใน `coach_rules.json` → `routes` ไม่ได้เขียนอยู่ในโค้ด
+Routes are data: `coach_rules.json` → `routes`.
 
-## 4. ค่าแต่ละอย่างอยู่ที่ไหน
+## 4. Where each value lives
 
-| ไฟล์ใน `GarminRawData/` | เก็บอะไร | อยู่บน GitHub |
+| File in `GarminRawData/` | Holds | On GitHub |
 |---|---|---|
-| `athlete.json` | VDOT, LTHR, HR, โภชนาการ, รองเท้า, วันซ้อม | ไม่ (มี `.example`) |
-| `races.json` | วันแข่ง, เป้า, checkpoints | ไม่ (มี `.example`) |
-| `training_plan.json` | phases, km ต่อสัปดาห์, workout | ไม่ (มี `.example`) |
-| `coach_rules.json` | เกณฑ์ตัดสินใจ + เส้นทาง | ใช่ |
-| `run_notes.json` | เข่า, ความเร็วลู่, เจล รายวัน | ไม่ |
-| `running_activities_all.json`, `cross_training_all.json`, `wellness/` | ข้อมูลที่ sync จาก Garmin | ไม่ |
-| `QualitySessionLog/sessions_master.json` | บันทึกผลวิเคราะห์ทุก session | ไม่ |
-| `SessionCache/` | รายละเอียดวินาทีต่อวินาที (โหลดใหม่ได้) | ไม่ |
+| `athlete.json` | VDOT, heart rates, nutrition, shoes, training days | No (`.example` is) |
+| `races.json` | Race dates, goals, checkpoints | No (`.example` is) |
+| `training_plan.json` | Phases, weekly km, workouts | No (`.example` is) |
+| `coach_rules.json` | Decision thresholds and routes | Yes |
+| `run_notes.json` | Daily pain, treadmill speed, gels | No |
+| `running_activities_all.json`, `cross_training_all.json`, `wellness/` | Data synced from Garmin | No |
+| `QualitySessionLog/sessions_master.json` | Analysis of every session | No |
+| `SessionCache/` | Second-by-second detail, can be downloaded again | No |
 
-Pace และ HR zone ไม่ได้เก็บไว้ที่ไหน `skills/garmin_coach_mcp/config.py` คำนวณจาก `athlete.json` ทุกครั้ง
+Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.py` calculates them from `athlete.json`.
 
-## 5. หน้าที่ของแต่ละไฟล์ใน `GarminRawData/tools/`
+## 5. What each file in `GarminRawData/tools/` does
 
-| ชั้น | ไฟล์ |
+| Role | Files |
 |---|---|
-| **ทางเข้า** | `coach.py` · `run_morning.sh` · `run_post_run.sh` · `run_post_race.sh` |
-| **ตัดสินใจ** | `coach_rules.py` · `coach_gate.py` · `readiness.py` · `session_prescriber.py` |
-| **แผน** | `training_planner.py` · `jd_rules.py` · `taper_monitor.py` · `garmin_workout_pusher.py` |
-| **หลังวิ่ง** | `post_session_analyzer.py` · `form_analysis.py` · `session_logger.py` · `skill_sync.py` · `energy_efficiency_scorer.py` · `lt2_analyzer.py` |
-| **แนวโน้ม** | `daily_brief.py` · `training_load.py` · `volume_history.py` · `weekly_load_report.py` · `form_tracker.py` · `injury_risk_detector.py` · `hrv_trend.py` · `sleep_correlator.py` · `heat_acclimation.py` · `season_summary.py` |
-| **แข่ง** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
-| **ข้อมูล** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
-| **สูตรกลาง** | `vdot_math.py` · `treadmill_pace_model.py` · `bangkok_climate.py` |
-| **ตัวช่วย** | `get_python.sh` · `check_before_push.sh` |
+| **Entry** | `coach.py` · `run_morning.sh` · `run_post_run.sh` · `run_post_race.sh` |
+| **Decide** | `coach_rules.py` · `coach_gate.py` · `readiness.py` · `session_prescriber.py` |
+| **Plan** | `training_planner.py` · `jd_rules.py` · `taper_monitor.py` · `garmin_workout_pusher.py` |
+| **After a run** | `post_session_analyzer.py` · `form_analysis.py` · `session_logger.py` · `skill_sync.py` · `energy_efficiency_scorer.py` · `lt2_analyzer.py` |
+| **Trends** | `daily_brief.py` · `training_load.py` · `volume_history.py` · `weekly_load_report.py` · `form_tracker.py` · `injury_risk_detector.py` · `hrv_trend.py` · `sleep_correlator.py` · `heat_acclimation.py` · `season_summary.py` |
+| **Race** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
+| **Data** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
+| **Formulas** | `vdot_math.py` · `treadmill_pace_model.py` · `bangkok_climate.py` |
+| **Helpers** | `get_python.sh` · `check_before_push.sh` |
 
-นอก `tools/`: `fetch_incremental.py` และ `fetch_wellness.py` คือตัว sync ที่ `coach.py` เรียก, `fetch_partner_wellness.py` ดึงบัญชีที่สองแบบแยกขาดจากกัน
+**Outside `tools/`:** `fetch_incremental.py` and `fetch_wellness.py` are the sync steps that `coach.py` calls.
+`fetch_partner_wellness.py` reads a second account and keeps it separate. `scripts/demo.py` runs the coach on made-up
+data and `scripts/doctor.py` checks a setup.
 
-## 6. อยากแก้ตรงไหน
+## 6. Where to make a change
 
-| อยากทำ | แก้ที่ |
+| You want to | Change |
 |---|---|
-| อัป VDOT, เป้าแข่ง, แผนซ้อม | ไฟล์ข้อมูลในข้อ 4 ไม่ต้องแก้โค้ด |
-| ปรับเกณฑ์ เช่น เพดาน ACWR | `coach_rules.json` |
-| เพิ่มคำถามแบบใหม่ | เพิ่ม route ใน `coach_rules.json` |
-| เพิ่มกฎความพร้อม | เพิ่มโหวตใน `readiness.py` **ห้ามสร้างตัวตัดสินใจตัวที่สอง** |
-| เพิ่ม tool | ดูก่อนว่ามีตัวที่ตอบคำถามนี้แล้วไหม ถ้าไม่มีให้เพิ่ม แล้วใส่ชื่อในข้อ 5 |
-| AI ตอบผิด | เขียนเทสต์ที่ fail ก่อน แล้วค่อยแก้ |
+| Update VDOT, a race goal or the plan | The data files in section 4, no code |
+| Adjust a limit, such as the ACWR cap | `coach_rules.json` |
+| Answer a new kind of question | Add a route in `coach_rules.json` |
+| Add a readiness rule | Add a vote in `readiness.py`. **Never add a second decision engine** |
+| Add a tool | First check that no tool answers it already, then list the new one in section 5 |
+| Fix a wrong answer | Write a failing test first, then fix it |
 
-## 7. ทำไมออกแบบแบบนี้
+## 7. Why it is built this way
 
-- **Agent ตัวเดียว ไม่แยกหลายตัว:** ผู้ใช้คนเดียว งานเป็นลำดับชัดเจน แบบง่ายเพียงพอและตรวจสอบง่ายกว่า
-- **กฎอยู่ในโค้ด ไม่ใช่ใน prompt:** AI ลืมหรือตีความ prompt ได้ แต่ข้ามกฎในโค้ดไม่ได้
-- **ความจำอยู่ในไฟล์ ไม่ใช่ในแชต:** เปลี่ยนแชตหรือเปลี่ยน AI แล้วคำตอบไม่เปลี่ยน
-- **ข้อมูลส่วนตัวไม่ขึ้น GitHub:** `check_before_push.sh` ตรวจก่อน push และรันเทสต์ซ้ำด้วยข้อมูลตัวอย่างแบบเดียวกับ CI
+- **One agent, not many.** There is one user and the steps are fixed, so a simple design is enough and easier to check.
+- **Rules in code, not in a prompt.** A model can forget or reinterpret a prompt. It cannot skip a rule in code.
+- **Memory in files, not in chat.** A new chat or a different model gives the same decision.
+- **Personal data stays local.** `check_before_push.sh` checks before a push and reruns the tests on example data, as CI does.
+- **Documentation is tested.** The suite fails when sections 3 and 5 no longer match the code.
 
-วิธีสร้างแผนอยู่ใน [TRAINING_PLAN_METHODOLOGY.md](GarminRawData/TRAINING_PLAN_METHODOLOGY.md) · กฎสำหรับ AI อยู่ใน [CLAUDE.md](CLAUDE.md) · ประวัติการแก้อยู่ใน [CHANGELOG.md](CHANGELOG.md)
+See also: [how plans are built](GarminRawData/TRAINING_PLAN_METHODOLOGY.md) · [rules for AI agents](CLAUDE.md) · [changelog](CHANGELOG.md)

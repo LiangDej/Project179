@@ -2,6 +2,29 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [2.1] — 2026-12-27
+
+Makes the project usable by someone who has never seen it.
+
+### Added
+- **`scripts/demo.py`**: runs the coach on a made-up runner. Why: nobody could see what it does without a Garmin login and a long setup.
+- **`scripts/doctor.py`**: says what is missing in a setup and how to fix it.
+- `CONTRIBUTING.md`, `SECURITY.md`, issue forms and a pull request template.
+- CI also runs the quick start on Python 3.12 and on macOS.
+
+### Changed
+- **`requirements.txt` went from 67 packages to 6 (plus what they need).** The rest belonged to a server that is not in this repo.
+- `GarminRawData/tools/requirements.txt` removed: one list, no longer two.
+- The test suite runs on the Python that starts it, not only on 3.13.
+
+### Docs
+- **English is the main language**: `README.md` and `ARCHITECTURE.md`. Thai is in `README.th.md` and `docs/th/`. `README_EN.md` is gone.
+- The README is one short page. Setup and the tool reference moved to `docs/`; diagrams read top to bottom.
+- Fixed the Python requirement: 3.12, not 3.10 (`garminconnect` needs it).
+
+### Prevention
+- Tests check that both architecture documents match the code, that links in the docs work, and that the demo and setup check run.
+
 ## [2.0] — 2026-12-27
 
 Follows current agent-building guidance (few non-overlapping tools, one entry point, rules in code, evals from real failures).

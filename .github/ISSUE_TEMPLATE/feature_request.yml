@@ -1,0 +1,14 @@
+name: Feature request
+description: A question the coach should be able to answer
+labels: [enhancement]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you ask the coach, and what should it answer?
+    validations: {required: true}
+  - type: textarea
+    id: basis
+    attributes:
+      label: What is the answer based on?
+      description: For training rules, name the source, for example a chapter of Daniels' Running Formula.

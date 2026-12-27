@@ -1,0 +1,34 @@
+name: Bug report
+description: Something crashed or gave a wrong answer
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**This page is public.** Remove your email, password, location and any health data you do not want to share."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Command or question that shows it
+      description: If `python scripts/demo.py` shows the same problem, say so. That makes it much faster to fix.
+    validations: {required: true}
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      render: text
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `python scripts/doctor.py`
+      description: It never prints your login.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and AI agent
+      placeholder: macOS 15, Claude Code

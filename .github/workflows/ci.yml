@@ -63,3 +63,23 @@ jobs:
           name: test-failure-log
           path: /tmp/p179-test-*.log
           if-no-files-found: ignore
+
+  # What a new user does first, on the oldest supported Python and on a Mac
+  quick-start:
+    name: "Quick start (${{ matrix.os }}, Python ${{ matrix.python }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.12"}
+          - {os: macos-latest, python: "3.13"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet -r requirements.txt
+          .venv/bin/python scripts/demo.py

@@ -59,7 +59,7 @@ PROJECT 179 — Garmin-connected Jack Daniels running coach agent.
 ## ✅ Test Suite — รันหลังแก้ tool/config/data ทุกครั้ง
 
 ```bash
-.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 329 checks, exit 0 = ผ่าน
+.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 339 checks, exit 0 = ผ่าน
 (cd GarminRawData/tools && ../../.venv/bin/python3.13 -m unittest tests.test_tools)   # 81 unit tests
 ```
 ข้อสอบใหม่มาจากความผิดพลาดจริงเสมอ (eval): เจอคำตอบผิด → เขียนเคสที่ fail ก่อน แล้วค่อยแก้. CI ใช้ข้อมูลตัวอย่างจาก `tests/make_fixtures.py`.
@@ -107,7 +107,7 @@ Invoke via the `garmin-jd-coach` skill in Cowork. The skill uses Garmin MCP tool
 
 **ทุกครั้งที่แก้บั๊กหรือเพิ่มฟีเจอร์แล้วจะ push** (ไม่ใช่แค่แก้ athlete.json/races.json ของตัวเอง):
 1. เขียนสรุปการเปลี่ยนแปลงเพิ่มใน [`CHANGELOG.md`](CHANGELOG.md) หัวข้อ `[Unreleased]` หรือเวอร์ชันใหม่ (รูปแบบ [Keep a Changelog](https://keepachangelog.com/)) — แยกหมวด `Fixed` / `Added` / `Changed` / `Docs` / `Prevention`
-2. เมื่อสะสมงานพอเป็นก้อน (เช่น จบ 1 รอบ UAT หรือจบ session ที่แก้หลายจุด) → bump เลขเวอร์ชันใน `README.md`/`README_EN.md` badge + สรุปหัวข้อ CHANGELOG นั้นเป็นเวอร์ชันจริง (เช่น `[1.4] — วันที่`)
+2. เมื่อสะสมงานพอเป็นก้อน (เช่น จบ 1 รอบ UAT หรือจบ session ที่แก้หลายจุด) → bump เลขเวอร์ชันใน `README.md`/`README.th.md` badge + สรุปหัวข้อ CHANGELOG นั้นเป็นเวอร์ชันจริง (เช่น `[1.4] — วันที่`)
 3. สร้าง git tag คู่กับทุกเวอร์ชัน: `git tag v1.x && git push origin v1.x`
 4. commit message ต้องอธิบาย **สาเหตุ (why)** ของบั๊ก ไม่ใช่แค่บอกว่าเปลี่ยนอะไร — ใช้เพื่อ trace ย้อนหลังได้ว่าทำไมโค้ดถึงเป็นแบบนี้
 

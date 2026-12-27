@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup help
+    url: https://github.com/LiangDej/Project179/blob/main/docs/setup.md#troubleshooting
+    about: Login, Python version and missing data
+  - name: Security problem
+    url: https://github.com/LiangDej/Project179/blob/main/SECURITY.md
+    about: Please do not open a public issue
