@@ -6,7 +6,7 @@ injury_risk_detector.py — Early Injury Risk Warning System
 เพื่อตรวจจับความเสี่ยงบาดเจ็บล่วงหน้า (จุดเฝ้าระวังส่วนตัว: athlete.json → injury_watch)
 
 Risk Signals (limits: coach_rules.json):
-  1. Pain now (coach_gate.pain_now: knee scores + athlete.json)
+  1. Pain now (coach_gate.pain_now: pain scores + athlete.json)
   2. Run-km ACWR this week (coach_gate.week_state) — impact load on the legs
   3. Load ACWR (EWMA hrTSS, runs + elliptical) — whole-body load
   4. Run streak longer than the planned running days per week
@@ -96,7 +96,7 @@ def _load_quality_log(lookback_days: int) -> list[dict]:
 # Risk checks
 # ---------------------------------------------------------------------------
 def _check_pain() -> dict | None:
-    """A sore knee is a risk even when every number looks fine — the detector
+    """A sore spot is a risk even when every number looks fine — the detector
     said LOW on 26-27 Dec 2026 while pain_status was "mild"."""
     from coach_gate import pain_now
     p = pain_now()

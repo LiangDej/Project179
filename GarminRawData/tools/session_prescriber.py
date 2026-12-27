@@ -212,8 +212,8 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
         s.update(label="🟢 Easy Run", workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides" and pain != "none":
-        s.update(label=tr("🟢 Easy Run (no strides until the knee is 0)",
-                          "🟢 Easy Run (งด strides จนเข่า 0)"), workout=_easy_text(easy_km, e_ceil),
+        s.update(label=tr("🟢 Easy Run (no strides until pain is 0)",
+                          "🟢 Easy Run (งด strides จนคะแนนเจ็บ 0)"), workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides":
         r = render_quality({"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},
@@ -381,8 +381,8 @@ def print_plan(plan: dict):
     pain = plan['readiness'].get('pain', 'none')
     if pain and pain != "none":
         print(f"\n{'='*57}")
-        print(tr(f"⚕️  Daily injury check: {pain} — check the sore spot before every run, then save the score (coach.py note --knee N)",
-                 f"⚕️  Injury Check ทุกวัน: {pain} — เช็คจุดที่เจ็บก่อนวิ่งทุกครั้ง แล้วบันทึกคะแนน (coach.py note --knee N)"))
+        print(tr(f"⚕️  Daily injury check: {pain} — check the sore spot before every run, then save the score (coach.py note --pain N)",
+                 f"⚕️  Injury Check ทุกวัน: {pain} — เช็คจุดที่เจ็บก่อนวิ่งทุกครั้ง แล้วบันทึกคะแนน (coach.py note --pain N)"))
         print(f"{'='*57}\n")
 
 

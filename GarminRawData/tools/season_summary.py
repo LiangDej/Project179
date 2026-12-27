@@ -202,7 +202,7 @@ def main():
     print(SEP)
     try:
         from session_logger import MASTER_PATH as MASTER_JSON
-        master   = json.loads(MASTER_JSON.read_text()) if MASTER_JSON.exists() else {}
+        master   = json.loads(MASTER_JSON.read_text(encoding="utf-8")) if MASTER_JSON.exists() else {}
         sessions = master.get("sessions", [])
         patched  = sum(1 for s in sessions if s.get("stamina_drain_pct") is not None)
         pending  = sum(1 for s in sessions

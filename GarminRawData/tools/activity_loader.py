@@ -27,7 +27,8 @@ from pathlib import Path
 BASE_DIR = Path(__file__).parent.parent
 ACTS_FILE = BASE_DIR / "running_activities_all.json"
 CROSS_FILE = BASE_DIR / "cross_training_all.json"
-RUN_TYPES = {"running", "treadmill_running", "trail_running"}
+INDOOR_RUN_TYPES = {"treadmill_running", "indoor_running", "virtual_run"}   # no heat, pace from a belt
+RUN_TYPES = INDOOR_RUN_TYPES | {"running", "street_running", "trail_running", "track_running", "ultra_run"}
 CROSS_TYPES = {"elliptical", "indoor_cardio", "cycling", "indoor_cycling", "virtual_ride",
                "road_biking", "mountain_biking", "lap_swimming", "open_water_swimming",
                "indoor_rowing", "rowing", "stair_climbing"}
@@ -56,7 +57,7 @@ def _read(path: Path) -> dict:
     out = {}
     if path.exists():
         try:
-            for a in json.loads(path.read_text()):
+            for a in json.loads(path.read_text(encoding="utf-8")):
                 if a.get("activityId") is not None:
                     out[a["activityId"]] = a
         except Exception:

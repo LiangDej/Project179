@@ -56,7 +56,7 @@ Routes are data: `coach_rules.json` → `routes`.
 
 | File in `GarminRawData/` | Holds | On GitHub |
 |---|---|---|
-| `athlete.json` | VDOT, heart rates, nutrition, shoes, training days | No (`.example` is) |
+| `athlete.json` | VDOT, heart rates, nutrition, shoes, training days, home city, language, units | No (`.example` is) |
 | `races.json` | Race dates, goals, checkpoints | No (`.example` is) |
 | `training_plan.json` | Phases, weekly km, workouts | No (`.example` is) |
 | `coach_rules.json` | Decision thresholds and routes | Yes |
@@ -78,12 +78,12 @@ Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.p
 | **Trends** | `daily_brief.py` · `training_load.py` · `volume_history.py` · `weekly_load_report.py` · `form_tracker.py` · `injury_risk_detector.py` · `hrv_trend.py` · `sleep_correlator.py` · `heat_acclimation.py` · `season_summary.py` |
 | **Race** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
 | **Data** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
-| **Formulas** | `vdot_math.py` · `treadmill_pace_model.py` · `bangkok_climate.py` |
-| **Helpers** | `i18n.py` (English/Thai output) · `get_python.sh` · `check_before_push.sh` |
+| **Formulas** | `vdot_math.py` · `treadmill_pace_model.py` · `climate.py` |
+| **Helpers** | `i18n.py` (English/Thai output) · `units.py` (miles and °F) · `get_python.sh` · `check_before_push.sh` |
 
 **Outside `tools/`:** `fetch_incremental.py` and `fetch_wellness.py` are the sync steps that `coach.py` calls.
 `fetch_partner_wellness.py` reads a second account and keeps it separate. `scripts/demo.py` runs the coach on made-up
-data and `scripts/doctor.py` checks a setup.
+data, `scripts/doctor.py` checks a setup and `scripts/set_home.py` stores the weather of your city.
 
 ## 6. Where to make a change
 
@@ -101,6 +101,8 @@ data and `scripts/doctor.py` checks a setup.
 
 - **One agent, not many.** There is one user and the steps are fixed, so a simple design is enough and easier to check.
 - **Rules in code, not in a prompt.** A model can forget or reinterpret a prompt. It cannot skip a rule in code.
+- **Metric inside, your units outside.** Files, formulas and decisions use km and °C. `units.py` converts text once, as it is printed.
+- **Unknown is not guessed.** Without a home city there is no heat advice, rather than another city's weather.
 - **Memory in files, not in chat.** A new chat or a different model gives the same decision.
 - **Personal data stays local.** `check_before_push.sh` checks before a push and reruns the tests on example data, as CI does.
 - **Documentation is tested.** The suite fails when sections 3 and 5 no longer match the code.

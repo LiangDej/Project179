@@ -31,7 +31,7 @@ def load_health(days: int = 90) -> list[dict]:
             d = date.fromisoformat(f.stem.replace("wellness_", ""))
             if d < cutoff:
                 continue
-            with open(f) as fh:
+            with open(f, encoding="utf-8") as fh:
                 rec = json.load(fh)
                 rec["_date"] = d
                 records.append(rec)

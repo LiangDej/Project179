@@ -3,6 +3,10 @@
   "_setup": "1) cp athlete.example.json athlete.json  2) Fill in your VDOT (from a recent race) and LTHR (from a Friel field test)  3) Run: .venv/bin/python3.13 ../tests/test_suite.py",
   "name": "Your Name",
   "language": "en",
+  "units": "metric",
+  "_units_help": "metric | imperial. Only changes what is printed (miles, °F). Everything in these files stays metric.",
+  "home": null,
+  "_home_help": "City you train in, for heat advice. Fill it with: python scripts/set_home.py \"London, GB\"",
   "_language_help": "Language of the tool output: en | th.",
   "vdot": 40,
   "_vdot_help": "Use a recent race result at vdoto2.com. Update after every race or TT — never from training pace alone.",
@@ -13,6 +17,8 @@
   "mhr": 195,
   "_mhr_help": "Max HR. Use peak HR from a hard interval session or hill sprint.",
   "weight_kg": 70.0,
+  "sex": null,
+  "_sex_help": "Optional: female | male. Used only for the heart-rate load formula (Bannister TRIMP) in heat tracking. null = male formula.",
   "pain_status": "none",
   "_pain_status_help": "none | mild | moderate — persisted injury state, read as the default for every tool's --pain flag (daily_brief.py, session_prescriber.py) so downgrades apply automatically without re-typing --pain on every call. Update this the moment an injury is confirmed or resolved.",
   "training_days_per_week": 5,
@@ -41,12 +47,12 @@
   },
   "_paces_note": "Paces (sec/km) derived from VDOT 40 Jack Daniels table. Update after changing vdot — or let config.py recompute automatically if your version supports it.",
   "nutrition_products": {
-    "_comment": "Na content of your electrolyte products in mg per unit. Field names below (prevo_na_mg, aminovital_na_mg) are just the original developer's products — the NAMES don't matter, put YOUR product's numbers in these same two fields regardless of brand (e.g. SaltStick Caps, Precision Fuel & Hydration, Maurten, GU Roctane, SIS — check each product's own label for its actual Na mg). Elemental Na from the label (e.g. 215 mg per electrolyte cap), not the salt-compound weight.",
-    "prevo_na_mg": 215,
-    "aminovital_na_mg": 35,
+    "_comment": "Per unit, from the label of the products you use: elemental sodium (mg) in one electrolyte cap/tablet and in one gel, and carbohydrate (g) in one gel. Not the salt weight.",
+    "electrolyte_na_mg": 215,
+    "gel_na_mg": 35,
     "electrolyte_name": "Electrolyte cap",
     "gel_name": "Gel",
-    "aminovital_carb_g": 25
+    "gel_carb_g": 25
   },
   "quality_nutrition": {
     "_comment": "Pre-run protocol for quality sessions (T/I/R, 60-80 min). Edit to match your products.",
@@ -60,10 +66,10 @@
     "in_race": "Per km plan from nutrition_calculator",
     "in_race_schedule": {
       "_comment": "Optional fixed dosing rule. nutrition_calculator uses it instead of splitting caps across water stations. Delete this block to use the station solver.",
-      "prevo_every_km": 4,
+      "electrolyte_every_km": 4,
       "gel_every_km": 6,
-      "max_prevo_per_stop": 1,
-      "pre_prevo": 1,
+      "max_electrolyte_per_stop": 1,
+      "pre_electrolyte": 1,
       "pre_gel": 1,
       "skip_last_km": 2
     }

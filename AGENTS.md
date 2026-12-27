@@ -37,7 +37,7 @@ real values): just write the files directly.
 
 | Value | Edit here (data, not code) |
 |---|---|
-| VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition, form baselines, training venue (paces are derived from VDOT) | `GarminRawData/athlete.json` |
+| VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition, form baselines, training venue, home city, language, units (paces are derived from VDOT) | `GarminRawData/athlete.json` |
 | Race targets (date/distance/goal tiers/stations/course/recovery) | `GarminRawData/races.json` |
 | Season plan: phases (dates, weekly_km, long_rule) + workout specs | `GarminRawData/training_plan.json` |
 | Decision thresholds + command routes | `GarminRawData/coach_rules.json` |

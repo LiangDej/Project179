@@ -81,7 +81,7 @@
       "ask": ["am I ready to race", "can I run sub-4"], "ask_th": ["พร้อมแข่งไหม", "sub-4 ได้ไหม"], "sync": true, "steps": [{"tool": "race_scoreboard.py"}]},
     "season": {"help": "Whole season plan", "help_th": "แผนทั้งฤดู",
       "ask": ["show the plan up to the race"], "ask_th": ["แผนจนถึงแข่ง"], "sync": false, "steps": [{"tool": "training_planner.py"}]},
-    "note":   {"help": "Save knee/belt/gels", "help_th": "บันทึกเข่า/ลู่/เจล",
-      "ask": ["my knee is 1/10 today"], "ask_th": ["เข่าวันนี้ 1/10"], "sync": false, "steps": [{"tool": "run_notes.py"}]}
+    "note":   {"help": "Save pain score/belt speed/gels", "help_th": "บันทึกคะแนนเจ็บ/ลู่/เจล",
+      "ask": ["my knee is 1/10 today", "belt speed was 5 mph"], "ask_th": ["เข่าวันนี้ 1/10"], "sync": false, "steps": [{"tool": "run_notes.py"}]}
   }
 }

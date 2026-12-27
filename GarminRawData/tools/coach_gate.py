@@ -45,8 +45,8 @@ def pain_now(today: date | None = None, notes: dict | None = None, status: str |
     rule = RULES["pain"]
     since = (today - timedelta(days=rule["valid_days"])).isoformat()
     notes = load_notes() if notes is None else notes
-    scored = sorted((d, n["knee"]) for d, n in notes.items()
-                    if n.get("knee") is not None and since < d <= today.isoformat())
+    scored = sorted((d, n["pain"]) for d, n in notes.items()
+                    if n.get("pain") is not None and since < d <= today.isoformat())
     if not scored:
         return {"level": status, "score": None, "date": None, "why": "athlete.json"}
     day, score = scored[-1]

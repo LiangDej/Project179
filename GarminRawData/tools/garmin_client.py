@@ -249,7 +249,8 @@ def _make_client(mfa_code: str | None = None):
             "  ทุก tool/AI agent ครั้งต่อไปจะ restore session นี้ได้เลยโดยไม่ต้องขอ MFA ซ้ำ")
         )
 
-    client = Garmin(username, password, prompt_mfa=_prompt_mfa)
+    client = Garmin(username, password, prompt_mfa=_prompt_mfa,
+                    is_cn=os.environ.get("GARMIN_REGION", "").lower() == "cn")   # garmin.cn accounts
 
     # พยายาม restore session token ก่อน (ลด login calls)
     try:
@@ -335,7 +336,7 @@ def _load_wellness_day(date_str: str) -> dict | None:
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return None
 
@@ -343,7 +344,7 @@ def _load_wellness_day(date_str: str) -> dict | None:
 def _save_wellness_day(date_str: str, data: dict):
     path = _wellness_path(date_str)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, path)
     logger.debug(f"💾 Wellness master saved: {path.name}")
 
@@ -584,7 +585,7 @@ def _save_lap_cache(activity_id: int, data: dict):
     path = _lap_cache_path(activity_id)
     # Atomic write — prevents corruption on crash mid-write
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, path)
     logger.debug(f"💾 Lap cache saved: {path.name}")
 
@@ -594,7 +595,7 @@ def _load_lap_cache(activity_id: int) -> dict | None:
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return None
 

@@ -149,7 +149,7 @@ def fetch_weekly_bb(client, start_date, end_date):
             cache_file = HEALTH_CACHE / f"wellness_{d.isoformat()}.json"
             if cache_file.exists():
                 try:
-                    data = json.loads(cache_file.read_text())
+                    data = json.loads(cache_file.read_text(encoding="utf-8"))
                     bb = data.get("bb_high") or data.get("body_battery")
                     if bb:
                         vals.append(int(bb))

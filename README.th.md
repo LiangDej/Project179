@@ -3,7 +3,7 @@
 **โค้ชวิ่งสำหรับ AI agent ของคุณ อ่านข้อมูล Garmin แล้วแนะนำตามหลัก Jack Daniels' Running Formula**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.2-blue)
+![Version](https://img.shields.io/badge/version-2.3-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -84,7 +84,7 @@ flowchart TD
 
 ## ควรรู้
 
-- **อากาศตั้งต้นเป็นกรุงเทพฯ** ถ้าไม่มีพยากรณ์ คำแนะนำเรื่องความร้อนจะใช้ค่าเฉลี่ยกรุงเทพฯ
+- **ใช้ได้ทุกเมือง** คำแนะนำเรื่องความร้อนใช้อากาศเมืองที่คุณซ้อม ตั้งครั้งเดียวด้วย `scripts/set_home.py "Bangkok, TH"`
 - **ไม่ใช่คำแนะนำทางการแพทย์** ถ้าเจ็บหรือรู้สึกผิดปกติให้หยุดและพบผู้เชี่ยวชาญ ใช้ค่าหัวใจของตัวเองเสมอ ห้ามใช้ค่าตัวอย่าง
 - ไม่เกี่ยวข้องกับ Garmin หรือ Jack Daniels การเชื่อมต่อใช้ library [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) ซึ่งไม่ใช่ของทางการ อาจใช้ไม่ได้ถ้า Garmin เปลี่ยนระบบ
 

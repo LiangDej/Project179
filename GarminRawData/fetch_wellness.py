@@ -66,8 +66,8 @@ def _backfill_bb_end(date_str: str, master: dict):
     if not SESSIONS_MASTER.exists():
         return
     try:
-        sessions = json.loads(SESSIONS_MASTER.read_text())
-        acts = {a.get("activityId"): a for a in json.loads(ACTS_FILE.read_text())} if ACTS_FILE.exists() else {}
+        sessions = json.loads(SESSIONS_MASTER.read_text(encoding="utf-8"))
+        acts = {a.get("activityId"): a for a in json.loads(ACTS_FILE.read_text(encoding="utf-8"))} if ACTS_FILE.exists() else {}
         updated = 0
         for s in sessions.get("sessions", []):
             if s.get("date") != date_str:
@@ -87,7 +87,7 @@ def _backfill_bb_end(date_str: str, master: dict):
                 s["bb_end"] = new_end
                 updated += 1
         if updated:
-            SESSIONS_MASTER.write_text(json.dumps(sessions, ensure_ascii=False, indent=2))
+            SESSIONS_MASTER.write_text(json.dumps(sessions, ensure_ascii=False, indent=2), encoding="utf-8")
             logger.info(f"  📋 Backfilled bb_end (post-run) for {updated} session(s) on {date_str}")
     except Exception as e:
         logger.warning(f"bb_end backfill failed: {e}")

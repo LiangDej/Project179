@@ -271,7 +271,8 @@ No need to memorize these — the agent explains them every time it uses them. J
 | `run_notes.py` | Daily pain score / belt speed / gels (gitignored) |
 | `vdot_math.py` | Jack Daniels VDOT formulas — imported by every tool |
 | `treadmill_pace_model.py` | HR→pace interpolation for treadmill sessions |
-| `bangkok_climate.py` | Monthly morning temperature by city |
+| `climate.py` | Typical weather of your home city at your running hour, and the heat model |
+| `units.py` | Prints miles, mph, °F and lb when `units` is `imperial` |
 | `garmin_workout_pusher.py` | Push workout plan to Garmin Connect device |
 
 [อ่านภาษาไทย](th/tools.md)

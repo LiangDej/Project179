@@ -23,6 +23,7 @@ import json
 import argparse
 from pathlib import Path
 from datetime import datetime, date, timedelta
+from activity_loader import INDOOR_RUN_TYPES
 from i18n import tr
 
 BASE_DIR   = Path(__file__).parent.parent
@@ -60,7 +61,7 @@ MIN_DIST_KM       = 3.0   # skip activities shorter than this
 
 def _load_master() -> dict:
     if MASTER_PATH.exists():
-        with open(MASTER_PATH) as f:
+        with open(MASTER_PATH, encoding="utf-8") as f:
             return json.load(f)
     return {"_schema_version": "1.0", "sessions": []}
 
@@ -488,7 +489,7 @@ def _build_record(activity: dict, laps_data: dict, health: dict | None,
     type_key = (activity.get("activityType") or {}).get("typeKey") or activity.get("type", "")
     if not type_key:
         type_key = (summary_dto.get("activityTypeDTO") or {}).get("typeKey", "")
-    is_treadmill = type_key == "treadmill_running"
+    is_treadmill = type_key in INDOOR_RUN_TYPES
 
     # Distance — try direct fields, then nested summaryDTO
     dist_m  = activity.get("distance") or 0
@@ -655,7 +656,7 @@ def auto_log(activity_id: int, activity_data: dict, session_result: dict, date_s
         if not type_key:
             type_key = (((activity_data.get("_activitySummary") or {})
                          .get("activityTypeDTO") or {}).get("typeKey"))
-        is_treadmill = type_key == "treadmill_running"
+        is_treadmill = type_key in INDOOR_RUN_TYPES
         # Non-interactive path: rep_speeds passed via session_result
         rep_speeds = session_result.get("_rep_speeds_override")
         if is_treadmill and rep_speeds:
@@ -925,7 +926,7 @@ def main():
         laps_data, health = {"laps": []}, None
 
     treadmill_phases = None
-    is_treadmill = activity.get("activityType", {}).get("typeKey") == "treadmill_running"
+    is_treadmill = activity.get("activityType", {}).get("typeKey") in INDOOR_RUN_TYPES
     if is_treadmill and session_type != "easy":
         treadmill_phases = _prompt_treadmill_phases()
 

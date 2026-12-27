@@ -14,6 +14,7 @@ Usage:
 import sys, os, argparse, math
 from datetime import date
 from i18n import tr
+from units import temp_c
 
 sys.path.insert(0, os.path.dirname(__file__))
 _mcp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skills", "garmin_coach_mcp"))
@@ -24,14 +25,14 @@ from config import ATHLETE, NUTRITION as _NUT  # noqa: E402
 WEIGHT_KG = ATHLETE.get("weight_kg")
 
 # ---------------------------------------------------------------------------
-# Athlete products (can override via --prevo-na / --gel-na)
+# Athlete products (can override via --electrolyte-na / --gel-na)
 # ---------------------------------------------------------------------------
 # Na per product — SINGLE SOURCE: athlete.json → config.NUTRITION. No literal
 # fallbacks (the old 650/90 were the wrong salt-compound reading — a silent
 # fallback would overstate sodium 4×). Missing → main() asks for the values.
-PREVO_NA_MG      = _NUT["prevo_na_mg"]
-AMINOVITAL_NA    = _NUT["aminovital_na_mg"]
-GEL_CARB_G       = _NUT["aminovital_carb_g"]
+ELECTROLYTE_NA_MG = _NUT["electrolyte_na_mg"]
+GEL_NA_MG         = _NUT["gel_na_mg"]
+GEL_CARB_G        = _NUT["gel_carb_g"]
 IN_RACE_SCHEDULE = _NUT.get("in_race_schedule")
 SWEAT_NA_MMOL    = float(_NUT.get("sweat_na_mmol") or 45.0)
 ELEC             = _NUT.get("electrolyte_name") or "Electrolyte cap"   # display names from athlete.json
@@ -123,24 +124,24 @@ def na_requirement(sweat_lhr: float, duration_min: float,
 # Build nutrition plan
 # ---------------------------------------------------------------------------
 def plan_caps(na_loss_mg: float, na_min: float, na_max: float,
-              n_stations: int, prevo_pre=None) -> dict:
-    """Solve for a Prevo-cap plan that lands inside the ACSM 40–80% band.
+              n_stations: int, electrolyte_pre=None) -> dict:
+    """Solve for an electrolyte-cap plan that lands inside the ACSM 40–80% band.
 
     Gels are treated as fixed (taken for energy at every station; each adds
-    AMINOVITAL_NA mg). We pick the TOTAL number of caps that puts the plan
+    GEL_NA_MG each). We pick the TOTAL number of caps that puts the plan
     nearest the 60% midpoint, then clamp so it never exceeds the 80% ceiling
     (GI distress / needless excess) nor drops below the 40% floor when feasible.
     Caps are then allocated: a pre-race preload + remainder spread across
     stations (0 allowed — no forced minimum). This is the fix for the old
     `max(1, …)` bug that forced ≥1 cap/station and blew past 80%.
     """
-    gel_na_total = n_stations * AMINOVITAL_NA          # fixed (energy gels)
+    gel_na_total = n_stations * GEL_NA_MG          # fixed (energy gels)
     na_target    = (na_min + na_max) / 2               # 60% midpoint
 
     def plan_total(c):
-        return c * PREVO_NA_MG + gel_na_total
+        return c * ELECTROLYTE_NA_MG + gel_na_total
 
-    caps_total = max(0, round((na_target - gel_na_total) / PREVO_NA_MG))
+    caps_total = max(0, round((na_target - gel_na_total) / ELECTROLYTE_NA_MG))
     # Clamp under the 80% ceiling
     while caps_total > 0 and plan_total(caps_total) > na_max:
         caps_total -= 1
@@ -149,8 +150,8 @@ def plan_caps(na_loss_mg: float, na_min: float, na_max: float,
         caps_total += 1
 
     # Allocate caps: preload + even spread across stations (no forced minimum)
-    if prevo_pre is not None:
-        pre_caps = min(prevo_pre, caps_total)
+    if electrolyte_pre is not None:
+        pre_caps = min(electrolyte_pre, caps_total)
     else:
         pre_caps = 1 if caps_total >= 1 else 0
     remaining = caps_total - pre_caps
@@ -163,7 +164,7 @@ def plan_caps(na_loss_mg: float, na_min: float, na_max: float,
         "caps_total":   caps_total,
         "pre_caps":     pre_caps,
         "station_caps": station_caps,
-        "pre_na":       pre_caps * PREVO_NA_MG,
+        "pre_na":       pre_caps * ELECTROLYTE_NA_MG,
         "gel_na_total": gel_na_total,
         "plan_na":      plan_na,
         "replace_pct":  round(plan_na / na_loss_mg * 100, 1) if na_loss_mg else 0,
@@ -174,14 +175,14 @@ def schedule_plan(dist_km: float, na_loss_mg: float, sched: dict) -> dict:
     """Fixed-interval plan from the athlete's own dosing rule (v1.7.1).
 
     The station solver above bundles every cap into the water stops (2–3
-    Prevo at once at km 6/12/18) — that contradicts the athlete's rule of ONE
-    Prevo every 4 km + one gel every 6 km, which is what actually worked in
+    electrolyte at once at km 6/12/18) — that contradicts the athlete's rule of ONE
+    electrolyte every 4 km + one gel every 6 km, which is what actually worked in
     training. Here the rule is the plan; the tool only places the doses,
     sums the sodium/carbs, and VERIFIES the total against ACSM 40–80%.
     """
-    p_every = sched.get("prevo_every_km") or 4
+    p_every = sched.get("electrolyte_every_km") or 4
     g_every = sched.get("gel_every_km") or 6
-    max_per = sched.get("max_prevo_per_stop", 1)
+    max_per = sched.get("max_electrolyte_per_stop", 1)
     skip    = sched.get("skip_last_km", 2)
     last_ok = dist_km - skip
 
@@ -192,25 +193,25 @@ def schedule_plan(dist_km: float, na_loss_mg: float, sched: dict) -> dict:
             k += every
         return out
 
-    prevo_km, gel_km = marks(p_every), marks(g_every)
+    electrolyte_km, gel_km = marks(p_every), marks(g_every)
     stops = []
-    for km in sorted(set(prevo_km) | set(gel_km)):
+    for km in sorted(set(electrolyte_km) | set(gel_km)):
         stops.append({"km": km,
-                      "prevo": min(max_per, 1) if km in prevo_km else 0,
+                      "electrolyte": min(max_per, 1) if km in electrolyte_km else 0,
                       "gel": 1 if km in gel_km else 0})
-    pre_prevo = sched.get("pre_prevo", 0)
+    pre_electrolyte = sched.get("pre_electrolyte", 0)
     pre_gel   = sched.get("pre_gel", 0)
-    n_prevo   = pre_prevo + sum(x["prevo"] for x in stops)
+    n_electrolyte   = pre_electrolyte + sum(x["electrolyte"] for x in stops)
     n_gel     = pre_gel + sum(x["gel"] for x in stops)
-    plan_na   = n_prevo * PREVO_NA_MG + n_gel * AMINOVITAL_NA
+    plan_na   = n_electrolyte * ELECTROLYTE_NA_MG + n_gel * GEL_NA_MG
     return {
         "stops":       stops,
-        "pre_prevo":   pre_prevo,
+        "pre_electrolyte":   pre_electrolyte,
         "pre_gel":     pre_gel,
-        "n_prevo":     n_prevo,
+        "n_electrolyte":     n_electrolyte,
         "n_gel":       n_gel,
         "in_race_gels": sum(x["gel"] for x in stops),
-        "max_prevo_at_once": max([x["prevo"] for x in stops] + [pre_prevo]),
+        "max_electrolyte_at_once": max([x["electrolyte"] for x in stops] + [pre_electrolyte]),
         "plan_na":     plan_na,
         "replace_pct": round(plan_na / na_loss_mg * 100, 1) if na_loss_mg else 0,
     }
@@ -234,27 +235,27 @@ def build_schedule_plan(race_key: str, temp_c: float, humidity_pct: float,
           f"Na loss {round(na_loss_mg)} mg")
     print(f"🎯 ACSM 40–80%: {na_min}–{na_max} mg")
     print()
-    print(tr(f"📋 Rule: 1 {ELEC} every {sched.get('prevo_every_km')} km + 1 {GEL} every {sched.get('gel_every_km')} km  (never more than {sched.get('max_prevo_per_stop', 1)} {ELEC} at once, nothing in the last {sched.get('skip_last_km', 2)} km)",
-             f"📋 กฎ: {ELEC} 1 เม็ดทุก {sched.get('prevo_every_km')} km + {GEL} 1 ซองทุก "
+    print(tr(f"📋 Rule: 1 {ELEC} every {sched.get('electrolyte_every_km')} km + 1 {GEL} every {sched.get('gel_every_km')} km  (never more than {sched.get('max_electrolyte_per_stop', 1)} {ELEC} at once, nothing in the last {sched.get('skip_last_km', 2)} km)",
+             f"📋 กฎ: {ELEC} 1 เม็ดทุก {sched.get('electrolyte_every_km')} km + {GEL} 1 ซองทุก "
           f"{sched.get('gel_every_km')} km  (ไม่กิน {ELEC} พร้อมกันเกิน "
-          f"{sched.get('max_prevo_per_stop', 1)} เม็ด, งด {sched.get('skip_last_km', 2)} km สุดท้าย)"))
+          f"{sched.get('max_electrolyte_per_stop', 1)} เม็ด, งด {sched.get('skip_last_km', 2)} km สุดท้าย)"))
     pre = []
     if p["pre_gel"]:
         pre.append(f"{GEL} {p['pre_gel']}")
-    if p["pre_prevo"]:
-        pre.append(f"{ELEC} {p['pre_prevo']}")
+    if p["pre_electrolyte"]:
+        pre.append(f"{ELEC} {p['pre_electrolyte']}")
     print(f"   T-30min : {' + '.join(pre) if pre else '—'}")
-    print(f"   {'km':<6} {ELEC:>6} {GEL:>5} {'Na':>7}")
-    print("   " + "-" * 28)
+    print(f"   {tr('at', 'ที่'):<8} {ELEC:>6} {GEL:>5} {'Na':>7}")
+    print("   " + "-" * 30)
     for x in p["stops"]:
-        na = x["prevo"] * PREVO_NA_MG + x["gel"] * AMINOVITAL_NA
-        print(f"   {x['km']:<6g} {(str(x['prevo']) if x['prevo'] else '—'):>6} "
+        na = x["electrolyte"] * ELECTROLYTE_NA_MG + x["gel"] * GEL_NA_MG
+        print(f"   {f"{x['km']:g} km":<8} {(str(x['electrolyte']) if x['electrolyte'] else '—'):>6} "
               f"{(str(x['gel']) if x['gel'] else '—'):>5} {na:>5} mg")
     print()
     hrs = duration_min / 60
     carb_hr = round(p["in_race_gels"] * GEL_CARB_G / hrs) if hrs else 0
-    print(tr(f"   Total: {ELEC} {p['n_prevo']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na = {p['replace_pct']}% of loss",
-             f"   รวม: {ELEC} {p['n_prevo']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na "
+    print(tr(f"   Total: {ELEC} {p['n_electrolyte']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na = {p['replace_pct']}% of loss",
+             f"   รวม: {ELEC} {p['n_electrolyte']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na "
           f"= {p['replace_pct']}% of loss"))
     print(tr(f"   Carbs while running: {p['in_race_gels']} gels × {GEL_CARB_G} g ≈ {carb_hr} g/hr",
              f"   คาร์บระหว่างวิ่ง: {p['in_race_gels']} ซอง × {GEL_CARB_G} g ≈ {carb_hr} g/hr"))
@@ -281,7 +282,7 @@ def build_schedule_plan(race_key: str, temp_c: float, humidity_pct: float,
     else:
         print(tr(f"   ✅ {p['replace_pct']}% — in the ACSM zone (40–80%)",
                  f"   ✅ {p['replace_pct']}% — อยู่ใน ACSM zone (40–80%)"))
-    if p["max_prevo_at_once"] > 1:
+    if p["max_electrolyte_at_once"] > 1:
         print(tr(f"   ⚠️  Some stops have more than 1 {ELEC} at once — breaks the rule",
                  f"   ⚠️  มีจุดที่ {ELEC} >1 เม็ดพร้อมกัน — ขัดกฎ"))
     print(tr("   💧 Mostly plain water, drink to thirst (hyponatremia comes from too much water, not Na)",
@@ -294,7 +295,7 @@ def build_schedule_plan(race_key: str, temp_c: float, humidity_pct: float,
 
 def build_plan(race_key: str, temp_c: float, humidity_pct: float,
                dew_c: float, duration_min: float,
-               prevo_pre=None) -> None:
+               electrolyte_pre=None) -> None:
     rc = RACE_CONFIG[race_key]
     sr, sr_low, sr_high = sweat_rate_lhr(temp_c, humidity_pct)
     total_sweat_l       = sr * duration_min / 60
@@ -302,7 +303,7 @@ def build_plan(race_key: str, temp_c: float, humidity_pct: float,
     na_min, na_max      = na_requirement(sr, duration_min)
 
     n_stations = len(rc["stations"])
-    p = plan_caps(na_loss_mg, na_min, na_max, n_stations, prevo_pre)
+    p = plan_caps(na_loss_mg, na_min, na_max, n_stations, electrolyte_pre)
     pre_na       = p["pre_na"]
     station_caps = p["station_caps"]
     plan_na      = p["plan_na"]
@@ -334,7 +335,7 @@ def build_plan(race_key: str, temp_c: float, humidity_pct: float,
     print("   " + "-" * 38)
     for idx, km in enumerate(rc["stations"]):
         c = station_caps[idx]
-        na = c * PREVO_NA_MG + AMINOVITAL_NA
+        na = c * ELECTROLYTE_NA_MG + GEL_NA_MG
         cap_str = tr(f"{c} caps", f"{c} แคป") if c else "—"
         print(f"   km {km:<4}  {cap_str:>7}  {na:>5} mg  + {GEL}")
 
@@ -381,8 +382,8 @@ def build_plan(race_key: str, temp_c: float, humidity_pct: float,
 # CLI
 # ---------------------------------------------------------------------------
 def _require_products():
-    missing = [k for k, v in (("prevo_na_mg", PREVO_NA_MG), ("aminovital_na_mg", AMINOVITAL_NA),
-                              ("aminovital_carb_g", GEL_CARB_G)) if v is None]
+    missing = [k for k, v in (("electrolyte_na_mg", ELECTROLYTE_NA_MG), ("gel_na_mg", GEL_NA_MG),
+                              ("gel_carb_g", GEL_CARB_G)) if v is None]
     if missing:
         print(tr(f"❌ Fill in your products in athlete.json → nutrition_products: {', '.join(missing)} (see the label)",
                  f"❌ ใส่ค่าสินค้าใน athlete.json → nutrition_products: {', '.join(missing)} (ดูฉลาก)"))
@@ -396,17 +397,17 @@ def main():
     from race_registry import active_race_key
     _ak = active_race_key()
     parser.add_argument("--race", default=(_ak if _ak in _rc else (_rc[0] if _rc else None)), choices=_rc)
-    parser.add_argument("--temp",       type=float, default=None,
+    parser.add_argument("--temp",       type=temp_c, default=None,
                         help="°C (default: races.json expected_temp_c)")
     parser.add_argument("--humidity",   type=float, default=None)
-    parser.add_argument("--dew",        type=float, default=None)
+    parser.add_argument("--dew",        type=temp_c, default=None)
     parser.add_argument("--duration",   type=float, default=None,
                         help="Estimated race duration (min) — defaults to race preset")
     parser.add_argument("--mode", choices=["auto", "schedule", "stations"], default="auto",
                         help=tr("schedule = the runner's rule (athlete.json in_race_schedule); stations = solver splits caps over water stations; auto = schedule if there is a rule",
                                 "schedule = กฎของนักวิ่ง (athlete.json in_race_schedule); "
                              "stations = solver แบ่งเม็ดตามจุดน้ำ; auto = schedule ถ้ามีกฎ"))
-    parser.add_argument("--prevo-pre",  type=int,   default=None,
+    parser.add_argument("--electrolyte-pre",  type=int,   default=None,
                         help="Force pre-race electrolyte caps (default: auto — solver picks)")
     # Calibration mode
     parser.add_argument("--calibrate",      action="store_true")
@@ -428,7 +429,7 @@ def main():
         return
 
     # v1.9: every race used to default to 27 °C / 82 % — Berlin (15 °C) got a
-    # Bangkok sweat loss. Weather now comes from the race itself.
+    # hot-climate sweat loss. Weather now comes from the race itself.
     _rcw = RACE_CONFIG[args.race]
     for _a, _k in (("temp", "temp_c"), ("humidity", "humidity"), ("dew", "dew_c")):
         if getattr(args, _a) is None:
@@ -449,7 +450,7 @@ def main():
             sys.exit(1)
         build_schedule_plan(args.race, args.temp, args.humidity, duration, IN_RACE_SCHEDULE)
     else:
-        build_plan(args.race, args.temp, args.humidity, args.dew, duration, args.prevo_pre)
+        build_plan(args.race, args.temp, args.humidity, args.dew, duration, args.electrolyte_pre)
 
 
 if __name__ == "__main__":

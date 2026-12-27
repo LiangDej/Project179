@@ -8,7 +8,7 @@ post_race_updater.py — Race Result → VDOT → New Training Paces
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 VDOT Update Decision Tree (Jack Daniels Principle)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CASE 1: Race temp > 20°C (Bangkok / hot conditions)
+CASE 1: Race temp > 20°C (hot conditions)
   → ต้องใส่ --temp → Ely heat correction อัตโนมัติ
   → แสดง raw VDOT + heat-adj VDOT
   → ห้าม --apply (race HR confounded by heat+adrenaline+drift)
@@ -49,6 +49,7 @@ import argparse
 from datetime import date
 from pathlib import Path
 from i18n import tr
+from units import temp_c
 
 TOOLS_DIR    = Path(__file__).parent
 BASE_DIR     = TOOLS_DIR.parent
@@ -56,7 +57,7 @@ ATHLETE_JSON = BASE_DIR / "athlete.json"
 
 sys.path.insert(0, str(TOOLS_DIR))
 from vdot_math import compute_vdot as _vdot_math_compute, jd_paces  # noqa: E402
-from bangkok_climate import ely_penalty_fraction  # noqa: E402
+from climate import ely_penalty_fraction  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Race distances (metres)
@@ -72,10 +73,10 @@ DISTANCES = {
 HOT_THRESHOLD_C = 20.0
 
 # ---------------------------------------------------------------------------
-# Heat correction — the shared Ely model (bangkok_climate), not a copy
+# Heat correction — the shared Ely model (climate), not a copy
 # ---------------------------------------------------------------------------
 def ely_heat_correction(temp_c: float) -> float:
-    """Pace penalty fraction (e.g. 0.068 = 6.8 % slower) — bangkok_climate."""
+    """Pace penalty fraction (e.g. 0.068 = 6.8 % slower) — climate."""
     return ely_penalty_fraction(temp_c)
 
 
@@ -149,7 +150,7 @@ def main():
     parser.add_argument("race", choices=list(DISTANCES.keys()),
                         help="Race type: hm / m / 5k / 10k")
     parser.add_argument("time", help="Finish time HH:MM:SS or MM:SS")
-    parser.add_argument("--temp", type=float, default=None,
+    parser.add_argument("--temp", type=temp_c, default=None,
                         help="Race temperature °C (REQUIRED for races — omit only with --tt-confirmed)")
     parser.add_argument("--humidity", type=float, default=60.0,
                         help="Humidity %% (default 60, for display only)")

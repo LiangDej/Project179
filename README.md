@@ -3,7 +3,7 @@
 **A running coach for your AI agent. It reads your Garmin data and follows Jack Daniels' Running Formula.**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.2-blue)
+![Version](https://img.shields.io/badge/version-2.3-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -39,7 +39,8 @@ You get a morning brief for a made-up runner (shortened):
 
 Also try `demo.py week`, `load`, `race` and `season`.
 
-> Output is in English or Thai: set `"language"` in `athlete.json`. For the demo, use `P179_LANG=th`.
+> Prefer miles and °F? Set `"units": "imperial"` in `athlete.json`. Output can also be in Thai with `"language": "th"`.
+> For the demo, use `P179_UNITS=imperial` or `P179_LANG=th`.
 
 ## Use it with your own data
 
@@ -89,7 +90,7 @@ Bug reports and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). C
 
 ## Good to know
 
-- **Weather defaults to Bangkok.** Heat advice without a forecast uses Bangkok averages, so elsewhere treat it as a guide only.
+- **Works anywhere, in your weather.** Heat advice uses your own city (`scripts/set_home.py "London, GB"`). Weeks start on Monday.
 - **Not medical advice.** Stop and see a professional if something hurts or feels wrong. Use your own heart-rate values, never the example ones.
 - Not affiliated with Garmin or Jack Daniels. Garmin access uses the unofficial [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) library and can break when Garmin changes its service.
 

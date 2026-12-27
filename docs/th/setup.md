@@ -19,7 +19,7 @@ python3 -m venv .venv
 
 บรรทัดสุดท้ายแสดงสรุปเช้าของนักวิ่งสมมติ ถ้าขึ้นมาแปลว่าติดตั้งสำเร็จ
 
-**Windows:** ใช้ `.venv\Scripts\python.exe` แทน `.venv/bin/python` ทุกที่ในหน้านี้ เทสต์อัตโนมัติยังไม่ครอบคลุม Windows ใช้ WSL จะชัวร์กว่า
+**Windows:** ใช้ `.venv\Scripts\python.exe` แทน `.venv/bin/python` ทุกที่ในหน้านี้ โหมดลองเล่นผ่านการทดสอบบน Windows แล้ว ส่วนสคริปต์ `.sh` ต้องใช้ WSL หรือ Git Bash
 
 ## 2. บัญชี Garmin
 
@@ -61,6 +61,8 @@ Please set me up as a new athlete. Ask me the following one by one:
 10. ระหว่างซ้อม/แข่งกินเกลือแร่หรือเจลไหม? ถ้ามี บอกยี่ห้อ + Na/carb ต่อหน่วยจากฉลาก (ถ้าไม่รู้ตัวเลขให้เช็คฉลากมาก่อน)
     ถ้าไม่กินอะไรเลย บอกว่า "ไม่มี" ชัดเจน — ห้ามปล่อย placeholder text จากไฟล์ตัวอย่างค้างไว้
 
+11. ซ้อมที่เมืองไหน ช่วงกี่โมง? ใช้หน่วยกิโลเมตรหรือไมล์?
+
 จาก PB ที่ได้ ให้ประเมิน VDOT เบื้องต้น แล้วบอกว่า VDOT นี้สมเหตุสมผลกับ PB ทุกระยะไหม
 (เช่น 5K บอก VDOT 44 แต่ FM บอก VDOT 38 → ไม่ consistent → ควรเชื่อระยะไหน)
 จากนั้นแนะนำ TT แรกที่ควรวิ่ง (ระยะ + เป้า) เพื่อยืนยัน VDOT ก่อน lock training zones
@@ -70,7 +72,8 @@ Please set me up as a new athlete. Ask me the following one by one:
 (รวมถึง pain_status, training_days_per_week, rest_days, strength_day,
 quality_nutrition/race_day_nutrition/long_run_nutrition — เขียนคำตอบจริงหรือ "none"/"not used" ทับให้หมด)
 ตั้ง "language" ใน athlete.json เป็น "th" หรือ "en" ตามภาษาที่ผมพิมพ์
-จากนั้นรัน test suite ยืนยัน
+ตั้ง "units" เป็น "metric" หรือ "imperial" แต่เก็บทุกค่าในไฟล์เป็นเมตริกเสมอ
+จากนั้นรัน scripts/set_home.py "City, XX" --hour H ตามเมืองของผม แล้วรัน test suite ยืนยัน
 ```
 
 คำตอบจะอยู่ใน `athlete.json`, `races.json` และ `training_plan.json` ซึ่ง git ไม่เก็บทั้งสามไฟล์
@@ -100,7 +103,7 @@ quality_nutrition/race_day_nutrition/long_run_nutrition — เขียนค�
 | login ค้างหรือถามรหัส | เปิดยืนยันสองชั้นไว้ ดูข้อ 2 |
 | `429 Too Many Requests` | Garmin จำกัดจำนวนครั้ง รอหนึ่งชั่วโมง ยิ่ง login ซ้ำยิ่งนาน |
 | ขึ้นว่าข้อมูลน้อยเกินไป | ทำข้อ 4 |
-| อยากได้พยากรณ์อากาศสด | ใส่ `OPENWEATHER_API_KEY` (ฟรี) ใน `.env` เดียวกัน ถ้าไม่ใส่จะใช้ค่าเฉลี่ยรายเดือน |
+| อยากได้พยากรณ์อากาศสด | ใส่ `OPENWEATHER_API_KEY` (ฟรี) ใน `.env` เดียวกัน ถ้าไม่ใส่จะใช้ `expected_temp_c` ของงานแข่ง หรือค่าเฉลี่ยรายเดือนของเมืองที่ซ้อม |
 | ใช้ Claude Cowork (Linux sandbox) | รัน `bash setup_cowork_venv.sh` หนึ่งครั้ง |
 
 [Read in English](../setup.md)

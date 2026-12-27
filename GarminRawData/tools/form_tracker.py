@@ -50,7 +50,7 @@ BASE_DIR = Path(__file__).parent.parent
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
 from config import ATHLETE, BASELINES, ZONE_PCT, HR_ZONE_BOUNDS  # noqa: E402
 
-from activity_loader import RUN_TYPES  # noqa: E402
+from activity_loader import INDOOR_RUN_TYPES, RUN_TYPES  # noqa: E402
 from coach_rules import RULES  # noqa: E402
 
 RULE = RULES["form"]
@@ -87,7 +87,7 @@ def parse_runs(acts, days):
             "dt": dt,
             "date": ts[:10],
             "tk": tk,
-            "is_tm": tk == "treadmill_running",
+            "is_tm": tk in INDOOR_RUN_TYPES,
             "km": round((a.get("distance") or 0) / 1000, 2),
             "cadence": round(cad, 1) if cad else None,
             "vr": a.get("avgVerticalRatio"),

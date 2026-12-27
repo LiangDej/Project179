@@ -279,7 +279,6 @@ def main():
         _done_km = round(_done_km, 1)
         _remain  = max(0.0, _km_target - _done_km)
         _days_left = max(0, 6 - today.weekday())
-        _per_day = round(_remain / _days_left, 1) if _days_left > 0 else 0.0
         _pct = round(_done_km / _km_target * 100) if _km_target > 0 else 0
 
         _deload_tag = " 🔄 deload" if _is_deload else ""
@@ -310,8 +309,8 @@ def main():
             print(tr("   Week summary: 🛑 already above the cap — do not add distance",
                      "   สรุปสัปดาห์ : 🛑 เกินเพดานแล้ว — ไม่ต้องเก็บระยะเพิ่ม"))
         elif _days_left > 0:
-            print(tr(f"   Remaining   : {round(_remain,1)} km in {_days_left} days → ~{_per_day} km/day",
-                     f"   Remaining   : {round(_remain,1)} km ใน {_days_left} วัน → ~{_per_day} km/day"))
+            print(tr(f"   Remaining   : {round(_remain,1)} km with {_days_left} days left (follow the plan; do not make up missed distance)",
+                     f"   Remaining   : {round(_remain,1)} km เหลือ {_days_left} วัน (ทำตามแผน ไม่ต้องวิ่งชดเชย)"))
         else:
             _delta = round(_done_km - _km_target, 1)
             _mark  = tr("✅ target reached",
@@ -393,11 +392,14 @@ def main():
             print(tr(f"   💡 Treadmill: incline 1.0% — run Easy/Long by HR (≤ E ceiling), not GPS pace",
                      f"   💡 ลู่ไฟฟ้า: Incline 1.0% — Easy/Long คุมด้วย HR (≤ E ceiling) ไม่ใช่ GPS pace"))
         try:
-            from bangkok_climate import morning_temp_c_for, ely_penalty_fraction
+            from climate import HOME, home_name, morning_temp_c_for, ely_penalty_fraction
             _temp = morning_temp_c_for(today)
             _pen  = ely_penalty_fraction(_temp) * 100
-            if _pen > 0:
-                print(tr(f"   💡 Outdoor: about {_temp:.0f}°C on a typical Bangkok morning — Ely heat penalty +{_pen:.1f}%; let Easy/Long pace slow down and go by HR, not pace",
+            if not HOME:
+                print(tr("   💡 Set your city once for heat advice: python scripts/set_home.py \"City, XX\"",
+                         "   💡 ตั้งเมืองที่ซ้อมหนึ่งครั้งเพื่อให้มีคำแนะนำเรื่องความร้อน: python scripts/set_home.py \"City, XX\""))
+            elif _pen >= 1:
+                print(tr(f"   💡 Outdoor: about {_temp:.0f}°C at your usual hour in {home_name()} — Ely heat penalty +{_pen:.1f}%; let Easy/Long pace slow down and go by HR, not pace",
                          f"   💡 Outdoor: เช้านี้ราว {_temp:.0f}°C — Ely heat penalty +{_pen:.1f}% ปล่อยเพซ Easy/Long ช้าลงได้ คุมด้วย HR แทน pace"))
         except Exception:
             pass

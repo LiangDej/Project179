@@ -37,6 +37,7 @@ ATHLETE = {
     "mhr":        _AJ["mhr"],
     "vdot":       _AJ["vdot"],              # race/TT confirmed ONLY (not Garmin VO2max)
     "weight_kg":  _AJ.get("weight_kg"),
+    "sex":        _AJ.get("sex"),
     "vdot_source":            _AJ.get("vdot_source"),
     "vdot_calibration_date":  _AJ.get("vdot_calibration_date"),
     "vdot_calibration":       _AJ.get("vdot_calibration"),
@@ -151,15 +152,25 @@ QUALITY_FLOORS = {k: v for k, v in _AJ.get("quality_floors", {}).items()
 # No product fallbacks: a missing value is None and the tool asks for it
 # (the old 650/90 fallbacks were the pre-2026-08-02 WRONG label reading).
 # ---------------------------------------------------------------------------
-_NP = _AJ.get("nutrition_products", {})
+# Until v2.3 these fields were named after one runner's brands; old files still work.
+_OLD_NAMES = {"prevo_na_mg": "electrolyte_na_mg", "aminovital_na_mg": "gel_na_mg", "aminovital_carb_g": "gel_carb_g",
+              "prevo_every_km": "electrolyte_every_km", "max_prevo_per_stop": "max_electrolyte_per_stop",
+              "pre_prevo": "pre_electrolyte"}
+
+
+def _new_names(d: dict | None) -> dict | None:
+    return d and {_OLD_NAMES.get(k, k): v for k, v in d.items()}
+
+
+_NP = _new_names(_AJ.get("nutrition_products")) or {}
 NUTRITION = {
-    "prevo_na_mg":      _NP.get("prevo_na_mg"),
-    "aminovital_na_mg": _NP.get("aminovital_na_mg"),
-    "aminovital_carb_g": _NP.get("aminovital_carb_g"),
+    "electrolyte_na_mg": _NP.get("electrolyte_na_mg"),
+    "gel_na_mg":        _NP.get("gel_na_mg"),
+    "gel_carb_g":       _NP.get("gel_carb_g"),
     "sweat_na_mmol":    _AJ.get("sweat_na_mmol", 45.0),   # Shirreffs & Maughan mid-range
     "electrolyte_name": _NP.get("electrolyte_name", "Electrolyte cap"),
     "gel_name":         _NP.get("gel_name", "Gel"),
-    "in_race_schedule": _AJ.get("race_day_nutrition", {}).get("in_race_schedule"),
+    "in_race_schedule": _new_names(_AJ.get("race_day_nutrition", {}).get("in_race_schedule")),
 }
 
 
@@ -344,16 +355,14 @@ def load_athlete_context(anon_user_id: str = None, line_user_id: str = None) -> 
                        if not k.startswith("_")})
     # nutrition products / protocol from the profile too (v1.8.1: kept the
     # file athlete's values for every DB athlete)
-    _np = profile.get("nutrition_products") or {}
-    for k_cfg, k_prof in (("prevo_na_mg", "prevo_na_mg"), ("aminovital_na_mg", "aminovital_na_mg"),
-                          ("aminovital_carb_g", "aminovital_carb_g"),
-                          ("electrolyte_name", "electrolyte_name"), ("gel_name", "gel_name")):
-        if k_prof in _np:
-            NUTRITION[k_cfg] = _np[k_prof]
+    _np = _new_names(profile.get("nutrition_products")) or {}
+    for k in ("electrolyte_na_mg", "gel_na_mg", "gel_carb_g", "electrolyte_name", "gel_name"):
+        if k in _np:
+            NUTRITION[k] = _np[k]
     if "sweat_na_mmol" in profile:
         NUTRITION["sweat_na_mmol"] = profile["sweat_na_mmol"]
     if "race_day_nutrition" in profile:
-        NUTRITION["in_race_schedule"] = (profile["race_day_nutrition"] or {}).get("in_race_schedule")
+        NUTRITION["in_race_schedule"] = _new_names((profile["race_day_nutrition"] or {}).get("in_race_schedule"))
     if any(k in profile for k in ("quality_nutrition", "long_run_nutrition", "race_day_nutrition", "session_nutrition")):
         DAY_NUTRITION.clear(); DAY_NUTRITION.update(_day_nutrition(profile))
 

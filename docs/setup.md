@@ -19,8 +19,8 @@ python3 -m venv .venv
 
 The last line shows a morning brief for a made-up runner. If it prints, the install works.
 
-**Windows:** use `.venv\Scripts\python.exe` wherever this page says `.venv/bin/python`. Windows is not covered by
-the automated tests; WSL is the safer choice.
+**Windows:** use `.venv\Scripts\python.exe` wherever this page says `.venv/bin/python`. The demo is
+tested on Windows; the `.sh` helper scripts need WSL or Git Bash.
 
 ## 2. Garmin login
 
@@ -33,7 +33,7 @@ chmod 600 ~/.config/garmin-coach/.env
 ```
 
 Open `~/.config/garmin-coach/.env` in an editor and fill in `GARMIN_USERNAME` (your email) and `GARMIN_PASSWORD`.
-Type them yourself; do not paste a password into an AI chat.
+Type them yourself; do not paste a password into an AI chat. Account registered in mainland China? Also set `GARMIN_REGION=cn`.
 
 **Two-factor sign-in on?** Do the first login yourself, once:
 
@@ -54,7 +54,7 @@ Please set me up as a new athlete. Ask me the following one by one:
    If not, say "none" — do not guess it or leave the example file's default value in place.
 3. Resting HR (morning, before getting out of bed) and Max HR you've actually recorded (from a hard interval or hill sprint)
    — this matters a lot: using someone else's default could prescribe HR zones beyond what your body can safely do.
-4. Body weight (kg) and age — used for nutrition calculations, and age as a rough MHR fallback only if you have no real MHR.
+4. Body weight and age (and sex, optional) — used for nutrition and load calculations, and age as a rough MHR fallback only if you have no real MHR.
 5. How many days/week do you actually run? Which day(s) are full rest (no training at all)? Do you lift — which day?
 6. Any current injury or area you need to be careful with? (Say "none" if not — do not copy any example injury text.)
 7. Main goal race (A-race): distance, event name, date, goal time
@@ -63,6 +63,8 @@ Please set me up as a new athlete. Ask me the following one by one:
 10. Do you use an electrolyte or gel product during training/racing? If so, name the brand + Na/carb per unit from
     the label (check the label if you don't know). If you don't use anything, say "none" clearly — do not leave the
     example file's placeholder text in place.
+
+11. Which city do you train in, and at what time of day? Do you prefer km or miles?
 
 From the PBs provided, estimate an initial VDOT and check whether it's consistent across all distances.
 (e.g. 5K implies VDOT 44 but FM implies VDOT 38 → not consistent → which distance should we trust?)
@@ -73,7 +75,8 @@ Once all info is collected, copy athlete.example.json → athlete.json, races.ex
 place, not even one field** (including pain_status, training_days_per_week, rest_days, strength_day, and
 quality_nutrition/race_day_nutrition/long_run_nutrition — write real answers or "none"/"not used" over all of them).
 Set "language" in athlete.json to "en" or "th", the language I write in.
-Then run the test suite to verify.
+Set "units" to "metric" or "imperial". Store every value in metric (kg, km, seconds per km): convert mine if needed.
+Then run scripts/set_home.py "City, XX" --hour H for my city, and the test suite to verify.
 ```
 
 Your answers go into `athlete.json`, `races.json` and `training_plan.json`. Git ignores all three.
@@ -103,7 +106,8 @@ When it says **Ready**, ask your agent: *"What should I run today?"*
 | Login hangs or asks for a code | Two-factor sign-in: see step 2 |
 | `429 Too Many Requests` | Garmin's rate limit. Wait an hour; repeated logins make it worse |
 | "Not enough data yet" | Run step 4 |
-| No live weather forecast | It needs a free `OPENWEATHER_API_KEY` in the same `.env`; without it the tools use monthly averages |
+| No live weather forecast | It needs a free `OPENWEATHER_API_KEY` in the same `.env`; without it the tools use the race's `expected_temp_c`, or your home city's monthly average |
+| Wrong city or changed your running time | `.venv/bin/python scripts/set_home.py "Portland, US" --hour 18` |
 | Claude Cowork (Linux sandbox) | Run `bash setup_cowork_venv.sh` once |
 
 [อ่านภาษาไทย](th/setup.md)

@@ -347,7 +347,7 @@ def find_breakthroughs(sessions: list, weeks: int = BREAKTHROUGH_WEEKS) -> list:
                 if m.get("activity_id"):
                     master[int(m["activity_id"])] = m
     try:
-        from bangkok_climate import morning_temp_c, ely_penalty_fraction
+        from climate import morning_temp_c, ely_penalty_fraction
     except Exception:
         morning_temp_c = ely_penalty_fraction = None
 

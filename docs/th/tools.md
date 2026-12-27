@@ -171,7 +171,7 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 
 | พูดว่า | ได้ |
 |---|---|
-| "nutrition plan แข่ง FM Bangsaen อากาศ 27°C ให้หน่อย" | ตารางกินตามกฎของคุณเอง (`race_day_nutrition.in_race_schedule` ใน athlete.json เช่น Prevo ทุก 4 km เจลทุก 6 km ทีละ 1) + Na รวม/% ACSM + คาร์บ g/hr — ไม่มีกฎ → แบ่งตามจุดน้ำ (`--mode stations`) |
+| "nutrition plan แข่ง FM อากาศ 27°C ให้หน่อย" | ตารางกินตามกฎของคุณเอง (`race_day_nutrition.in_race_schedule` ใน athlete.json เช่น Prevo ทุก 4 km เจลทุก 6 km ทีละ 1) + Na รวม/% ACSM + คาร์บ g/hr — ไม่มีกฎ → แบ่งตามจุดน้ำ (`--mode stations`) |
 | "ชั่งก่อน-หลังวิ่ง: 71.6→70.1kg ดื่ม 500ml/h คำนวณ sweat rate ให้หน่อย" | sweat rate L/hr + calibrated Na replacement สำหรับ race plan |
 
 ---
@@ -218,7 +218,7 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 | พูดว่า | ได้ |
 |---|---|
 | "ร่างกายชินกับอากาศร้อนแล้วหรือยัง?" | heat-adjusted TRIMP, acclimation score, กี่สัปดาห์ถึงจะชิน |
-| "plan เตรียมตัวสำหรับแข่งเมืองร้อน" | transition plan: Bangkok summer → race day conditions |
+| "plan เตรียมตัวสำหรับแข่งเมืองร้อน" | แผนปรับตัว: อากาศที่ซ้อม → อากาศวันแข่ง |
 
 ---
 
@@ -271,7 +271,8 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 | `run_notes.py` | คะแนนเจ็บ / ความเร็วลู่ / เจล ต่อวัน (gitignored) |
 | `vdot_math.py` | Jack Daniels VDOT formulas — ทุก tool import จากนี้ |
 | `treadmill_pace_model.py` | HR→pace interpolation สำหรับ treadmill |
-| `bangkok_climate.py` | อุณหภูมิเช้ากรุงเทพแยกตามเดือน |
+| `climate.py` | อากาศปกติของเมืองที่ซ้อม ในชั่วโมงที่วิ่ง และสูตรความร้อน |
+| `units.py` | แสดงไมล์, mph, °F, lb เมื่อ `units` เป็น `imperial` |
 | `garmin_workout_pusher.py` | push workout plan ขึ้น Garmin Connect device |
 
 [Read in English](../tools.md)

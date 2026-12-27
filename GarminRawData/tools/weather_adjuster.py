@@ -3,10 +3,10 @@ weather_adjuster.py — Race-day weather → adjusted pace + HR targets
 Uses OpenWeather API + Ely et al. 2007 heat penalty + WBGT (Stull 2011)
 
 Usage:
-    python3 weather_adjuster.py --race sponsor21
-    python3 weather_adjuster.py --race bangsaen --date 2026-11-15 --time 03:00
+    python3 weather_adjuster.py --race my_hm_tuneup
+    python3 weather_adjuster.py --race my_marathon --date 2026-11-15 --time 03:00
     python3 weather_adjuster.py --manual --temp 24 --humidity 80 --wind 2 --dew 20
-    python3 weather_adjuster.py --race sponsor21 --forecast # 3-day lookahead @ race time
+    python3 weather_adjuster.py --race my_hm_tuneup --forecast # 3-day lookahead @ race time
 
 Setup:
     Add OPENWEATHER_API_KEY=xxx to ~/.config/garmin-coach/.env
@@ -17,6 +17,7 @@ from __future__ import annotations
 import sys, os, json, math, argparse
 from datetime import date, datetime, timezone
 from i18n import tr
+from units import temp_c
 
 sys.path.insert(0, os.path.dirname(__file__))
 _mcp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skills", "garmin_coach_mcp"))
@@ -32,13 +33,13 @@ except ImportError:
     print("❌ config.py not found — run from GarminRawData/tools/")
     sys.exit(1)
 
-from bangkok_climate import BANGKOK_CLIMATE, ely_penalty_fraction  # noqa: E402  (one climate table + heat model)
+from climate import ely_penalty_fraction, home_name, month_climate  # noqa: E402  (one climate source + heat model)
 
 
-def get_climate_fallback(race: str, month: int | None = None) -> dict:
+def get_climate_fallback(race: str, month: int | None = None) -> dict | None:
     """Return typical climate dict for a race location + month.
     Tries race-specific expected conditions from races.json first,
-    then falls back to the monthly Bangkok climate table.
+    then the monthly climate of your home city; None if neither is known.
     """
     from datetime import date as _date
     m = month or _date.today().month
@@ -59,11 +60,13 @@ def get_climate_fallback(race: str, month: int | None = None) -> dict:
     except Exception:
         pass
 
-    # Generic monthly fallback (non-Bangkok races: put expected_* in races.json)
-    t, rh, dew, wind = BANGKOK_CLIMATE[m]
+    row = month_climate(m)
+    if not row:
+        return None
+    t, rh, dew, wind = row
     return {
         "temp": t, "humidity": rh, "dew": dew,
-        "wind": wind, "desc": f"climate avg (month {m})",
+        "wind": wind, "desc": f"climate avg (month {m}, {home_name()} — not the race city)",
     }
 
 
@@ -74,8 +77,7 @@ def get_climate_fallback(race: str, month: int | None = None) -> dict:
 # ---------------------------------------------------------------------------
 from race_registry import list_races as _lr_wa  # noqa: E402
 RACE_LOCATIONS = {
-    k: {"name": r.get("location_name", r.get("name", k)), "lat": r["lat"], "lon": r["lon"],
-        "tz_offset": r.get("tz_offset", 7)}
+    k: {"name": r.get("location_name", r.get("name", k)), "lat": r["lat"], "lon": r["lon"]}
     for k, r in _lr_wa(active_only=False) if r.get("lat") and r.get("lon")
 }
 
@@ -94,13 +96,13 @@ def _race_start(race: str) -> str | None:
 
 def _loc(race: str) -> dict:
     """Location from races.json; lat/lon None when the race has none."""
-    return RACE_LOCATIONS.get(race) or {"name": race, "lat": None, "lon": None, "tz_offset": 7}
+    return RACE_LOCATIONS.get(race) or {"name": race, "lat": None, "lon": None}
 
 # ---------------------------------------------------------------------------
 # WBGT — Stull (2011) J.Appl.Meteor.Climatol. 50:2267
 # Approximates wet-bulb temp from dry-bulb + RH; globe temp replaced by 0.3*Tdb
 # Error vs measured WBGT: ±1–2°C (up to ±3°C in direct sun — Liljegren 2008)
-# ⚠️  พระราม 8 bridge is exposed course → add +1°C mental buffer on race day
+# Exposed course (bridges, no shade): add about +1°C
 # ---------------------------------------------------------------------------
 def calc_wbgt(temp_c: float, humidity_pct: float) -> float:
     rh = humidity_pct
@@ -120,7 +122,7 @@ def calc_wbgt(temp_c: float, humidity_pct: float) -> float:
 # ---------------------------------------------------------------------------
 def calc_penalty(temp_c: float, humidity_pct: float,
                  dew_point_c: float, wind_mps: float) -> float:
-    # Base: the shared Ely model (bangkok_climate.ely_penalty_fraction)
+    # Base: the shared Ely model (climate.ely_penalty_fraction)
     base = ely_penalty_fraction(temp_c) * 100
 
     # Dew point: when dew > 16°C sweat evaporation drops → extra penalty [coach-derived]
@@ -180,7 +182,7 @@ def fetch_weather(lat: float, lon: float) -> dict | None:
 
 # ---------------------------------------------------------------------------
 # Fetch 5-day / 3-hour forecast from OpenWeather (free tier)
-# Returns list of dicts with temp/humidity/dew/wind/desc/dt (UTC datetime)
+# Returns list of dicts with temp/humidity/dew/wind/desc/local (race-city time)
 # ---------------------------------------------------------------------------
 def fetch_forecast(lat: float, lon: float) -> list | None:
     api_key = os.getenv("OPENWEATHER_API_KEY", "")
@@ -199,7 +201,8 @@ def fetch_forecast(lat: float, lon: float) -> list | None:
             rh = main["humidity"]
             dew = t - (100 - rh) / 5.0
             out.append({
-                "dt":       datetime.fromtimestamp(entry["dt"], tz=timezone.utc),
+                # the API gives the city's own offset, daylight saving included
+                "local":    datetime.fromtimestamp(entry["dt"] + data["city"]["timezone"], tz=timezone.utc),
                 "temp":     round(t, 1),
                 "humidity": rh,
                 "dew":      round(dew, 1),
@@ -224,14 +227,11 @@ def forecast_lookahead(race: str, race_time_str: str = "03:30",
         print("❌ Forecast unavailable — check OPENWEATHER_API_KEY")
         return
 
-    # Parse race-time hour (local). OpenWeather returns UTC; for BKK/Thai (+7) we
-    # offset to find matching local slot.
-    tz_offset = loc.get("tz_offset", 7)
     hh, mm = [int(x) for x in race_time_str.split(":")]
     target_local_h = hh + mm / 60.0
 
     from datetime import timedelta as _td
-    today = datetime.now(timezone.utc).date()
+    today = forecast[0]["local"].date()
 
     print("=" * 70)
     print(f"🔭 3-DAY FORECAST LOOKAHEAD — {loc['name']} @ {race_time_str} local")
@@ -245,7 +245,7 @@ def forecast_lookahead(race: str, race_time_str: str = "03:30",
         best = None
         best_diff = 99
         for f in forecast:
-            local_dt = f["dt"] + _td(hours=tz_offset)
+            local_dt = f["local"]
             if local_dt.date() != target_day:
                 continue
             diff = abs(local_dt.hour + local_dt.minute / 60.0 - target_local_h)
@@ -378,9 +378,9 @@ def run(race: str, weather: dict, race_time_str: str = "03:30", base_pace_str: s
         if IN_RACE_SCHEDULE:
             # athlete's own dosing rule — same plan nutrition_calculator prints
             sp_ = schedule_plan(rc["dist_km"], na_loss, IN_RACE_SCHEDULE)
-            prevo_note = (tr(f"{_elec} {sp_['n_prevo']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} by the rule (every {IN_RACE_SCHEDULE.get('prevo_every_km')}/{IN_RACE_SCHEDULE.get('gel_every_km')} km) = {sp_['replace_pct']}% Na replacement [ACSM 40–80%]",
-                             f"{_elec} {sp_['n_prevo']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} "
-                          f"ตามกฎ (ทุก {IN_RACE_SCHEDULE.get('prevo_every_km')}/{IN_RACE_SCHEDULE.get('gel_every_km')} km) "
+            electrolyte_note = (tr(f"{_elec} {sp_['n_electrolyte']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} by the rule (every {IN_RACE_SCHEDULE.get('electrolyte_every_km')}/{IN_RACE_SCHEDULE.get('gel_every_km')} km) = {sp_['replace_pct']}% Na replacement [ACSM 40–80%]",
+                             f"{_elec} {sp_['n_electrolyte']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} "
+                          f"ตามกฎ (ทุก {IN_RACE_SCHEDULE.get('electrolyte_every_km')}/{IN_RACE_SCHEDULE.get('gel_every_km')} km) "
                           f"= {sp_['replace_pct']}% Na replacement [ACSM 40–80%]"))
         else:
             na_min, na_max = na_requirement(sr, duration_min)
@@ -390,11 +390,11 @@ def run(race: str, weather: dict, race_time_str: str = "03:30", base_pace_str: s
             pre_txt = tr(f"{pc['pre_caps']} caps before the gun",
                          f"{pc['pre_caps']} แคปก่อนปืน") if pc["pre_caps"] else tr("no preload needed",
                                                                                "ไม่ต้อง preload")
-            prevo_note = (tr(f"{_elec} {pre_txt} + {pc['caps_total']} caps in total over {n_stations} stations ({stations_str}) = {pc['replace_pct']}% Na replacement [ACSM 40–80%]",
+            electrolyte_note = (tr(f"{_elec} {pre_txt} + {pc['caps_total']} caps in total over {n_stations} stations ({stations_str}) = {pc['replace_pct']}% Na replacement [ACSM 40–80%]",
                              f"{_elec} {pre_txt} + รวม {pc['caps_total']} แคป กระจาย {n_stations} station "
                           f"({stations_str}) = {pc['replace_pct']}% Na replacement [ACSM 40–80%]"))
     except Exception:
-        prevo_note = tr("see nutrition_calculator.py for an exact Na plan",
+        electrolyte_note = tr("see nutrition_calculator.py for an exact Na plan",
                         "ดู nutrition_calculator.py สำหรับแผน Na ที่แม่นยำ")
 
     print("=" * 60)
@@ -421,7 +421,7 @@ def run(race: str, weather: dict, race_time_str: str = "03:30", base_pace_str: s
         ceil_str = f"< {adj_ceilings[i]}" if adj_ceilings[i] < mhr else "🔥 max"
         print(f"   {seg:<12} {fmt_pace(pace):>10}  {ceil_str:>12}  {note}")
     print()
-    print(f"💊 Electrolyte: {prevo_note}")
+    print(f"💊 Electrolyte: {electrolyte_note}")
     print()
 
     # Compare with base (no heat)
@@ -451,10 +451,10 @@ def main():
     parser.add_argument("--time", default=None,
                         help="HH:MM race start (default: races.json start_time)")
     parser.add_argument("--manual", action="store_true")
-    parser.add_argument("--temp",     type=float, default=27.0)
+    parser.add_argument("--temp",     type=temp_c, default=27.0)
     parser.add_argument("--humidity", type=float, default=80.0)
     parser.add_argument("--wind",     type=float, default=1.5)
-    parser.add_argument("--dew",      type=float, default=21.0)
+    parser.add_argument("--dew",      type=temp_c, default=21.0)
     parser.add_argument("--base-pace", type=str, default=None,
                         help="Target HM pace from race_pace_planner e.g. 5:07")
     parser.add_argument("--forecast", action="store_true",
@@ -494,6 +494,10 @@ def main():
                 except Exception:
                     pass
             weather = get_climate_fallback(args.race, _month)
+            if weather is None:
+                print(tr(f"❌ No weather known for {args.race} — set expected_temp_c / expected_humidity in races.json",
+                         f"❌ ไม่มีข้อมูลอากาศของ {args.race} — ใส่ expected_temp_c / expected_humidity ใน races.json"))
+                sys.exit(1)
 
     run(args.race, weather, args.time, args.base_pace)
 

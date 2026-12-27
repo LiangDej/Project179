@@ -20,6 +20,7 @@ import argparse
 from pathlib import Path
 from datetime import datetime
 from i18n import tr
+from units import speed_kmh
 from dotenv import load_dotenv
 
 # --- Config ---
@@ -60,7 +61,7 @@ def fetch_activity(act_id):
     if qd_dir.exists():
         for f in qd_dir.glob(f"quality_*_{act_id}.json"):
             print(f"📂 Loading session {act_id} from QualityDetails ({f.name})...")
-            with open(f, "r") as fh:
+            with open(f, "r", encoding="utf-8") as fh:
                 return json.load(fh)
 
     # 2. Try SessionCache (pattern: session_{act_id}.json)
@@ -68,7 +69,7 @@ def fetch_activity(act_id):
     cache_file = cache_dir / f"session_{act_id}.json"
     if cache_file.exists():
         print(f"📂 Loading session {act_id} from SessionCache...")
-        with open(cache_file, "r") as f:
+        with open(cache_file, "r", encoding="utf-8") as f:
             return json.load(f)
 
     # 3. Download to SessionCache
@@ -92,7 +93,7 @@ def fetch_activity(act_id):
     except Exception as e:
         print(f"⚠️  splits fetch failed: {e}")
 
-    with open(cache_file, "w") as f:
+    with open(cache_file, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     return data
 
@@ -127,7 +128,7 @@ def get_activity_meta(act_id, data: dict | None = None):
     return None, 0
 
 
-RUN_TYPE_KEYS = {"running", "treadmill_running", "trail_running", "track_running"}
+from activity_loader import INDOOR_RUN_TYPES, RUN_TYPES as RUN_TYPE_KEYS  # noqa: E402
 
 
 def cross_training_report(act_id: int, data: dict) -> dict:
@@ -253,7 +254,7 @@ def analyze(data):
     if not type_key:
         type_key = (((data.get("_activitySummary") or {})
                      .get("activityTypeDTO") or {}).get("typeKey"))
-    is_treadmill = type_key == "treadmill_running"
+    is_treadmill = type_key in INDOOR_RUN_TYPES
 
     active = [p for p in metrics if get_val(p, speed_idx) and get_val(p, speed_idx) > 1.5]
 
@@ -1247,7 +1248,7 @@ def main():
     parser.add_argument("--rep-speeds", type=str, default=None,
                         help="TM only: actual rep speeds in km/h, comma-separated "
                              "(e.g. '11.5,11.5,11.5'). Overrides unreliable Garmin TM pace.")
-    parser.add_argument("--belt-kmh", type=float, default=None,
+    parser.add_argument("--belt-kmh", type=speed_kmh, default=None,
                         help="TM steady run: belt speed in km/h (e.g. 9.0). Per-km form table "
                              "uses belt pace instead of the unreliable watch TM pace.")
     parser.add_argument("--json", action="store_true",

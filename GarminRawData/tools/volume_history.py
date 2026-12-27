@@ -23,6 +23,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from i18n import tr
+from units import speed_kmh
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
@@ -171,7 +172,7 @@ def main():
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--monthly", action="store_true")
     g.add_argument("--weekly", action="store_true")
-    g.add_argument("--tm-speed", type=float, metavar="KMH")
+    g.add_argument("--tm-speed", type=speed_kmh, metavar="KMH")
     p.add_argument("--year", type=int, default=date.today().year)
     p.add_argument("--weeks", type=int, default=26)
     p.add_argument("--tol", type=float, default=0.3, help="km/h tolerance for --tm-speed")

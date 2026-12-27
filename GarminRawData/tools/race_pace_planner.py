@@ -12,10 +12,10 @@ race_pace_planner.py — Race Day Pace Planner
 ถ้ามี elevation → adjust pace ตาม grade (+/- sec/km per % grade)
 
 Usage:
-    python3 race_pace_planner.py --race sponsor21              # Sponsor Run Bangkok HM
-    python3 race_pace_planner.py --race bangsaen                # Bangsaen42 Marathon
+    python3 race_pace_planner.py --race my_hm_tuneup           # a race key from races.json
+    python3 race_pace_planner.py --race my_marathon
     python3 race_pace_planner.py --race sponsor21 --goal 110    # goal 1:50
-    python3 race_pace_planner.py --race bangsaen --elevation bangsaen_elevation.csv
+    python3 race_pace_planner.py --race my_marathon --elevation course.csv
     python3 race_pace_planner.py --vdot 40 --race sponsor21     # override VDOT
 """
 
@@ -79,9 +79,9 @@ DOWNHILL_FACTOR = 6.0   # -6 sec/km per -1% downhill
 
 
 def _heat_penalty_pct(temp_c: float) -> float:
-    """Race slowdown % from ambient heat — the shared Ely model (bangkok_climate);
+    """Race slowdown % from ambient heat — the shared Ely model (climate);
     this file used to carry its own interpolation table (+4.6 % at 26 °C vs +5.2 %)."""
-    from bangkok_climate import ely_penalty_fraction
+    from climate import ely_penalty_fraction
     return round(ely_penalty_fraction(temp_c) * 100, 1)
 
 

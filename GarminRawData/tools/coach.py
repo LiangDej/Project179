@@ -4,9 +4,9 @@ coach.py — the one way in. One question = one route (coach_rules.json → rout
 
     python3 coach.py                     # menu
     python3 coach.py brief               # before running
-    python3 coach.py post --belt 8.0 --knee 1   # after any run: classed once, then only the needed steps
+    python3 coach.py post --belt 8.0 --pain 1   # after any run: classed once, then only the needed steps
     python3 coach.py week --week next    # other flags go to the route's first tool
-    python3 coach.py note --knee 0
+    python3 coach.py note --pain 0
     python3 coach.py <route> --dry-run   # show the steps, run nothing
 
 It syncs Garmin once per route (reusing a fresh sync), runs the listed tools in
@@ -25,6 +25,7 @@ from i18n import tr
 
 from coach_rules import RULES
 from run_notes import save_note
+from units import speed_kmh
 
 TOOLS_DIR = Path(__file__).resolve().parent
 ROUTES = {k: v for k, v in RULES["routes"].items() if not k.startswith("_")}
@@ -41,7 +42,7 @@ def sync_needed(mode, age_s: float | None) -> bool:
 def _run(cmd: list, **kw) -> subprocess.CompletedProcess:
     sys.stdout.flush()
     try:
-        return subprocess.run([sys.executable, *cmd], cwd=TOOLS_DIR, stdin=subprocess.DEVNULL,
+        return subprocess.run([sys.executable, *cmd], cwd=TOOLS_DIR, stdin=subprocess.DEVNULL, encoding="utf-8" if kw.pop("text", False) else None,
                               timeout=STEP_TIMEOUT_S, **kw)
     except subprocess.TimeoutExpired:
         print(tr(f"⚠️  {Path(cmd[0]).name} did not finish in {STEP_TIMEOUT_S} seconds",
@@ -119,17 +120,18 @@ def main() -> int:
         n = argparse.ArgumentParser(prog="coach.py post")
         n.add_argument("--id")
         n.add_argument("--date", default=date.today().isoformat(), help=tr("date of the note", "วันที่ของบันทึก"))
-        for flag in ("--knee", "--belt", "--gels"):
-            n.add_argument(flag, type=float)
+        n.add_argument("--pain", "--knee", type=float, dest="pain")
+        for flag, kind in (("--belt", speed_kmh), ("--gels", float)):
+            n.add_argument(flag, type=kind)
         n.add_argument("--note")
         opt, extra = n.parse_known_args(extra)
-        note = {"knee": opt.knee, "belt_kmh": opt.belt, "gels": opt.gels, "note": opt.note}
+        note = {"pain": opt.pain, "belt_kmh": opt.belt, "gels": opt.gels, "note": opt.note}
         if any(v is not None for v in note.values()) and not a.dry_run:
             try:
                 save_note(opt.date, **note)
             except ValueError as e:
                 n.error(str(e))
-        extra = (["--id", opt.id] if opt.id else ["--latest"]) + (["--belt-kmh", str(opt.belt)] if opt.belt else []) + extra
+        extra = (["--id", opt.id] if opt.id else ["--latest"]) + (["--belt-kmh", f"{opt.belt}kmh"] if opt.belt else []) + extra
     return run_route(a.route, extra, a.dry_run)
 
 

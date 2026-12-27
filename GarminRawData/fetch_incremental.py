@@ -45,7 +45,7 @@ def _compute_checksum(filepath: str) -> str:
 
 def _save_checksum(filepath: str):
     checksum = _compute_checksum(filepath)
-    with open(filepath + ".sha256", "w") as f:
+    with open(filepath + ".sha256", "w", encoding="utf-8") as f:
         f.write(checksum)
 
 
@@ -54,7 +54,7 @@ def _verify_checksum(filepath: str) -> bool:
     if not os.path.exists(sidecar):
         return True
     try:
-        expected = Path(sidecar).read_text().strip()
+        expected = Path(sidecar).read_text(encoding="utf-8").strip()
         actual   = _compute_checksum(filepath)
         if actual != expected:
             logger.warning(

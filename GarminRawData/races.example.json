@@ -1,14 +1,14 @@
 {
   "_comment": "SINGLE SOURCE OF TRUTH for race targets — copy to races.json and fill in your races. race_registry.py reads this file; every tool follows automatically.",
-  "_setup": "1) cp races.example.json races.json  2) Rename 'bangsaen' key to your race name  3) Update date, goal_min, location, and expected weather",
+  "_setup": "1) cp races.example.json races.json  2) Rename 'my_marathon' key to your race name  3) Update date, goal_min, location, and expected weather",
   "_switch_active": "python3 race_registry.py --set-active <key>",
 
-  "active_race": "bangsaen",
+  "active_race": "my_marathon",
 
-  "_key_naming_note": "Keep 'bangsaen' as your A-race key (or rename it) and update the values below. The key name is referenced by active_race above.",
+  "_key_naming_note": "Keep 'my_marathon' as your A-race key (or rename it) and update the values below. The key name is referenced by active_race above.",
 
   "races": {
-    "bangsaen": {
+    "my_marathon": {
       "_comment": "A-race — rename this key and update all fields for your goal marathon",
       "name": "My Goal Marathon",
       "short": "MyFM",
@@ -31,7 +31,6 @@
       "lat": 0.0,
       "lon": 0.0,
       "location_name": "Race City, Country",
-      "tz_offset": 7,
       "note": "A-race — update weather fields 2 weeks before race day"
     },
 
@@ -57,7 +56,6 @@
       "lat": 0.0,
       "lon": 0.0,
       "location_name": "Race City, Country",
-      "tz_offset": 7,
       "note": "B-race tune-up — use to confirm VDOT before locking race pace"
     },
 
@@ -82,11 +80,10 @@
       "lat": 0.0,
       "lon": 0.0,
       "location_name": "Generic HM location",
-      "tz_offset": 7,
       "note": "Generic fallback — not a real race"
     },
 
-    "fuji": {
+    "previous_race": {
       "_comment": "Archived race example — keep active:false so tools ignore it",
       "name": "Previous Race (archived)",
       "short": "Archived",

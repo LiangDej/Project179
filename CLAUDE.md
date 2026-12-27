@@ -1,115 +1,101 @@
-# PROJECT 179 — Cowork & Claude Code Instructions
+# PROJECT 179 — Instructions for AI agents
 
-> **Note for human contributors:** the section below is written for *AI coding
-> assistants* (Claude Code, Cowork, etc.) reading this file during a live
-> coaching session — it tells the assistant to ask before touching tool code,
-> so a chat request like "fix my pace" can't accidentally rewrite `daily_brief.py`.
-> It is **not** a rule against human pull requests. If you're a person wanting
-> to fix a bug or add a tool, go ahead and open a PR normally — this file just
-> keeps an AI assistant from doing it unsupervised mid-conversation.
+> **Human contributors:** this file is for *AI coding assistants* (Claude Code, Cowork, etc.) during a live coaching
+> session. It makes them ask before touching tool code, so that "fix my pace" in a chat cannot rewrite `daily_brief.py`.
+> It is **not** a rule against pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## ⚠️ FILE PROTECTION — READ BEFORE ANY ACTION (applies to AI assistants)
+**Answer in the language the user writes in.**
 
-**ALL Python files in `GarminRawData/tools/` are PROTECTED**, plus the MCP server/config. These are **managed by the system architect** and must **NEVER be modified, overwritten, or recreated** during coaching sessions — including any *new* tool added to the directory in the future.
+## ⚠️ File protection: read before any action
+
+**Every Python file in `GarminRawData/tools/` is PROTECTED**, current and future, plus the shared config:
 
 ```
-GarminRawData/tools/**/*.py     ← EVERY tool in this directory (current + future)
+GarminRawData/tools/**/*.py
 skills/garmin_coach_mcp/config.py
 skills/garmin_coach_mcp/db_helper.py
 ```
 
-This covers every `*.py` there, current and future (no list to maintain).
+Never modify, overwrite or recreate them during a coaching session.
 
-## 📌 SINGLE SOURCES OF TRUTH — แก้ค่าที่ data file (ไม่ใช่ protected Python)
+- Asked to run, test or analyze their output → run them, do **not** edit the source.
+- One of them needs a change → **STOP**, tell the user what you want to change, and wait for explicit approval.
 
-| ค่าที่เปลี่ยนได้ | แก้ที่ (data, NOT protected) | tools อ่านผ่าน |
+**This applies only to the files above.** `athlete.json`, `races.json`, `training_plan.json` and every other data file are
+meant to be edited freely, with no confirmation. During first-time setup (copying the `.example.json` files and filling
+in the user's values) just write them.
+
+## 📌 Single sources of truth: change the data file, not the Python
+
+| Value | Edit here | Read through |
 |---|---|---|
-| **VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition products + protocol, form baselines, LT2 treadmill anchors, sweat Na, strength routine** | `GarminRawData/athlete.json` | `config.py` (derives zones; **paces derived from VDOT** via `vdot_math.jd_paces`) |
-| **Race targets (date/dist/goal tiers/stations/course lat-lon/expected weather)** | `GarminRawData/races.json` | `race_registry.py` |
-| **Season plan: phases (dates, weekly_km, long_rule) + workout SPECS per phase** | `GarminRawData/training_plan.json` | `config.py` → `training_planner.week_plan` (JD-capped by `jd_rules`) |
-| **เกณฑ์ตัดสินใจ (ACWR, pain, readiness, strides, form, heat) + เส้นทางคำสั่ง** | `GarminRawData/coach_rules.json` (tracked, ไม่มีข้อมูลส่วนตัว) | `coach_rules.py` → `coach_gate` → `readiness` → `session_prescriber` |
-| **คะแนนเจ็บ / ความเร็วลู่ / เจล รายวัน** | `GarminRawData/run_notes.json` (gitignored; เขียนผ่าน `coach.py note`) | `coach_gate.pain_now`, analyzer, scorer |
-| **ภาษาผลลัพธ์ของ tools (`en`/`th`)** | `GarminRawData/athlete.json` → `language` | `i18n.py` (`tr(en, th)` ทุกข้อความต้องมีคู่) |
-| **Where to train (treadmill/outdoor), injury watch-list** | `GarminRawData/athlete.json` → `training_venue`, `injury_watch` | `session_prescriber` (🏠/🌳 label), injury tools |
+| VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition products and protocol, form baselines, LT2 treadmill anchors, sweat sodium, strength routine | `GarminRawData/athlete.json` | `config.py` (derives zones; **paces come from VDOT** via `vdot_math.jd_paces`) |
+| Race targets: date, distance, goal tiers, stations, location, expected weather | `GarminRawData/races.json` | `race_registry.py` |
+| Season plan: phases (dates, `weekly_km`, `long_rule`) and workout specs | `GarminRawData/training_plan.json` | `config.py` → `training_planner.week_plan` (capped by `jd_rules`) |
+| Decision limits (ACWR, pain, readiness, strides, form, heat) and command routes | `GarminRawData/coach_rules.json` (tracked, nothing personal) | `coach_rules.py` → `coach_gate` → `readiness` → `session_prescriber` |
+| Daily pain score, belt speed, gels | `GarminRawData/run_notes.json` (gitignored, written by `coach.py note`) | `coach_gate.pain_now`, analyzer, scorer |
+| Output language (`en`/`th`) and units (`metric`/`imperial`) | `athlete.json` → `language`, `units` | `i18n.py` (`tr(en, th)`: every message needs both), `units.py` |
+| Home city and running hour, for heat advice | `athlete.json` → `home`, written by `scripts/set_home.py "City, XX"` | `climate.py` |
+| Where to train, injury watch-list | `athlete.json` → `training_venue`, `injury_watch` | `session_prescriber`, injury tools |
 
-No literal HR/pace/race/product/date values in tool code — `test_suite.py` has an AST scan that fails if one comes back.
+No literal HR, pace, race, product, city or date in tool code: `test_suite.py` fails if one comes back.
+**Files, formulas and decisions are always metric.** Only the printed text is converted.
 
-หลัง TT/แข่งใหม่ → แก้ `athlete.json` ที่เดียว (หรือรัน `post_race_updater.py`) → ทุก tool ตามทันที ไม่ต้อง review โค้ด.
-`python3 race_registry.py --set-active <key>` สลับ A-race.
+After a race or time trial, change `athlete.json` only (or run `post_race_updater.py`); every tool follows.
+`race_registry.py --set-active <key>` switches the A race.
 
-**If asked to run, test, or analyze output from any of these tools → run them via bash, do NOT edit the source.**
+## Project overview
 
-**If you believe one of the protected files above (any tool, `config.py`, or `db_helper.py`) needs updating → STOP and tell the user what change you'd like to make, then wait for explicit approval.**
+PROJECT 179 is a Jack Daniels running coach connected to Garmin: Python tools, shared config, Garmin Connect API.
+How it fits together and what each file does: [ARCHITECTURE.md](ARCHITECTURE.md). Coaching rules: [skill file](skills/garmin-coach-analyzer.md).
 
-**⚠️ This approval requirement applies ONLY to the protected files listed above. It does NOT apply to `athlete.json`, `races.json`, or any other data file — those are meant to be edited freely, with no confirmation needed.** This matters most during first-time setup: when a user runs the onboarding flow (copying `athlete.example.json`/`races.example.json` to `athlete.json`/`races.json` and filling in their values), just write the files directly — do not ask for permission first, and do not treat this as "modifying a protected file." That's the entire point of the single-source-of-truth design: `athlete.json`/`races.json` are plain data, not code, and editing them is the *normal, expected, everyday* way this project is configured.
-
----
-
-## Project Overview
-
-ระบบต่อกันยังไง / ไฟล์ไหนทำอะไร → [ARCHITECTURE.md](ARCHITECTURE.md)
-
-PROJECT 179 — Garmin-connected Jack Daniels running coach agent.
-
-- **Athlete**: configured in `GarminRawData/athlete.json` (VDOT, LTHR, HR zones, paces, nutrition)
-- **A-race**: configured in `GarminRawData/races.json` (see `races.example.json` for template)
-- **Stack**: Python tools + FastMCP server + Garmin Connect API
-- **Skill file**: `skills/garmin-coach-analyzer.md`
-- **Config**: `config.py` derives paces/HR-zones from `athlete.json` and loads the season plan from `training_plan.json`. Edit the data files, not config.py.
-
-## ✅ Test Suite — รันหลังแก้ tool/config/data ทุกครั้ง
+## ✅ Tests: run after every change to a tool, config or data file
 
 ```bash
-.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 350 checks, exit 0 = ผ่าน
-(cd GarminRawData/tools && ../../.venv/bin/python3.13 -m unittest tests.test_tools)   # 81 unit tests
+.venv/bin/python GarminRawData/tests/test_suite.py
+(cd GarminRawData/tools && ../../.venv/bin/python -m unittest tests.test_tools)
 ```
-ข้อสอบใหม่มาจากความผิดพลาดจริงเสมอ (eval): เจอคำตอบผิด → เขียนเคสที่ fail ก่อน แล้วค่อยแก้. CI ใช้ข้อมูลตัวอย่างจาก `tests/make_fixtures.py`.
-4 ชั้น: **PLAUSIBILITY** (output ต้องสมเหตุสมผลทางสรีรวิทยา ไม่ใช่แค่สูตรตรงกัน) + **UNIT** (สูตรแต่ละ tool) + **CONSISTENCY** (single-source invariants — รวม STATIC source-scan ที่จับ stale literal ทุก branch เช่น HR<155/170–176/VDOT38) + **FUNCTIONAL** (รัน flow จริง เทียบ output กับ config). จับ regression class: race-pace≠vdot_math, nutrition>80%, _classify_speed, ACWR, Fuji leak, Easy-ceiling≠config. แก้ค่าใน athlete.json/races.json แล้วรัน suite ต้องเขียวก่อนถือว่าเสร็จ.
 
-## ทางเข้าเดียว: `coach.py` — หนึ่งคำถาม = หนึ่งเส้นทาง
+New tests come from real mistakes: found a wrong answer → write a test that fails, then fix it. CI uses the example data
+from `tests/make_fixtures.py`. The suite checks plausibility (results make physiological sense), formulas, consistency
+(single sources, a scan for typed-in values) and real command runs.
 
-> ⚠️ **ใช้ `.venv/bin/python3.13` เสมอ — ห้าม system `python3`** (ไม่มี Garmin library → PMC/TSB เพี้ยน).
-> ถ้าขึ้น "ดึง Garmin ไม่ได้" หรือ `[cache]` ทั้งที่ควร live = อย่าเชื่อตัวเลข รันใหม่ด้วย venv.
+## One way in: `coach.py`. One question = one route
+
+> ⚠️ **Always use the project's `.venv` Python**, never the system `python3` (no Garmin library there, so load numbers go wrong).
+> Windows: `.venv\Scripts\python.exe`. Output that says "could not fetch Garmin" or `[cache]` when it should be live = do not trust the numbers; rerun.
 
 ```bash
 cd GarminRawData/tools
-../../.venv/bin/python3.13 coach.py                              # เมนู + ประโยคที่ user มักพูด
-../../.venv/bin/python3.13 coach.py brief                        # ก่อนวิ่ง
-../../.venv/bin/python3.13 coach.py post --belt 8.0 --knee 1     # หลังวิ่งทุกแบบ (--id ID, --gels N)
-../../.venv/bin/python3.13 coach.py week --week next
-../../.venv/bin/python3.13 coach.py race --race berlin42
-../../.venv/bin/python3.13 coach.py note --knee 0
+../../.venv/bin/python coach.py                          # menu and what users usually say
+../../.venv/bin/python coach.py brief                    # before a run
+../../.venv/bin/python coach.py post --belt 8.0 --pain 1 # after any run (--id ID, --gels N, --belt 5mph)
+../../.venv/bin/python coach.py week --week next
+../../.venv/bin/python coach.py race --race my_marathon
+../../.venv/bin/python coach.py note --pain 0
 ```
 
-- เส้นทาง sync Garmin ให้เอง แล้วรันเฉพาะ tool ที่ต้องใช้ — **อย่ารัน tool อื่นเพิ่มถ้าคำตอบมีอยู่แล้ว**
-- เพิ่ม/เปลี่ยนเส้นทาง = แก้ `coach_rules.json → routes` ไม่ใช่เขียนสคริปต์ใหม่
-- งานเฉพาะทางที่ไม่มีเส้นทาง (รันตรงได้, ดู `--help`): `race_pace_planner`, `weather_adjuster`, `nutrition_calculator`, `taper_monitor`, `race_predictor`, `hrv_trend`, `sleep_correlator`, `volume_history`, `garmin_workout_pusher`, `run_post_race.sh`
+- A route syncs Garmin and runs only the tools it needs. **Do not run more tools when the answer is already there.**
+- Add or change a route in `coach_rules.json` → `routes`, not with a new script.
+- Special jobs without a route (run directly, see `--help`): `race_pace_planner`, `weather_adjuster`, `nutrition_calculator`, `taper_monitor`, `race_predictor`, `hrv_trend`, `sleep_correlator`, `volume_history`, `garmin_workout_pusher`, `run_post_race.sh`
 
-ลำดับการตัดสินใจมีชุดเดียว: `coach_gate` (เจ็บแค่ไหน / สัปดาห์นี้เหลือกี่ km) → `readiness` (กฎเข้มสุดชนะ) → `session_prescriber` (เขียน workout). ห้ามสร้าง decision engine ตัวที่สอง.
+There is one decision path: `coach_gate` (how sore, how much distance is left this week) → `readiness` (strictest rule
+wins) → `session_prescriber` (writes the workout). Never build a second decision engine.
 
-## Data Files
+## Data files
 
-- `GarminRawData/athlete.json` — ⭐ SINGLE SOURCE: VDOT/LTHR/RHR/MHR/weight/HR-zone%/nutrition/form baselines (config.py reads this; paces are derived from VDOT)
-- `GarminRawData/races.json` — ⭐ SINGLE SOURCE: race targets (race_registry.py reads this)
-- `GarminRawData/training_plan.json` — ⭐ SINGLE SOURCE: season phases + workout specs (gitignored; template `training_plan.example.json`)
-- `GarminRawData/cross_training_all.json` — cardio cross-training cache (elliptical/bike/swim) for PMC/ACWR (gitignored)
-- `GarminRawData/running_activities_all.json` — synced activity history (all runs)
-- `GarminRawData/QualitySessionLog/sessions.json` — **retired v1.7.1** (merged into sessions_master; tools read `session_logger.load_quality_log()`)
-- `GarminRawData/QualitySessionLog/sessions_master.json` — ⭐ SINGLE session log: lap-level record + `analysis` block (grade/pace/form) per session; read via `session_logger.load_quality_log()`
-- `~/.config/garmin-coach/health_cache/` — daily health cache (2h TTL)
-- `~/.config/garmin-coach/lap_cache/` — lap data cache (7d TTL)
-- `~/.config/garmin-coach/.env` — Garmin credentials (never in Google Drive)
+- `GarminRawData/athlete.json`, `races.json`, `training_plan.json`: see the table above. Gitignored; templates are `*.example.json`
+- `GarminRawData/running_activities_all.json`: every synced run
+- `GarminRawData/cross_training_all.json`: elliptical, bike and swim, counted in the load numbers
+- `GarminRawData/QualitySessionLog/sessions_master.json`: the one session log, read with `session_logger.load_quality_log()`
+- `~/.config/garmin-coach/health_cache/` (2 h) and `lap_cache/` (7 days)
+- `~/.config/garmin-coach/.env`: Garmin login. Never inside the project
 
-## Coach Skill
+## 📦 Versions and changelog: on every push of a fix or feature
 
-Invoke via the `garmin-jd-coach` skill in Cowork. The skill uses Garmin MCP tools (server ฝั่ง Cowork plugin; local มีแค่ `skills/garmin_coach_mcp/config.py` + `db_helper.py`) to fetch live Garmin data, then runs analytics tools for context.
+1. Add the change to [`CHANGELOG.md`](CHANGELOG.md) under `[Unreleased]` or a new version ([Keep a Changelog](https://keepachangelog.com/)): `Fixed` / `Added` / `Changed` / `Docs` / `Prevention`
+2. At the end of a block of work, set the version there and in the badges of `README.md` and `README.th.md`
+3. Tag every version: `git tag v1.x && git push origin v1.x`
+4. The commit message explains **why**, not only what
 
-## 📦 Version Control & Changelog — ทำทุกครั้งที่ push การแก้บั๊ก/ฟีเจอร์ไป public repo
-
-**ทุกครั้งที่แก้บั๊กหรือเพิ่มฟีเจอร์แล้วจะ push** (ไม่ใช่แค่แก้ athlete.json/races.json ของตัวเอง):
-1. เขียนสรุปการเปลี่ยนแปลงเพิ่มใน [`CHANGELOG.md`](CHANGELOG.md) หัวข้อ `[Unreleased]` หรือเวอร์ชันใหม่ (รูปแบบ [Keep a Changelog](https://keepachangelog.com/)) — แยกหมวด `Fixed` / `Added` / `Changed` / `Docs` / `Prevention`
-2. เมื่อสะสมงานพอเป็นก้อน (เช่น จบ 1 รอบ UAT หรือจบ session ที่แก้หลายจุด) → bump เลขเวอร์ชันใน `README.md`/`README.th.md` badge + สรุปหัวข้อ CHANGELOG นั้นเป็นเวอร์ชันจริง (เช่น `[1.4] — วันที่`)
-3. สร้าง git tag คู่กับทุกเวอร์ชัน: `git tag v1.x && git push origin v1.x`
-4. commit message ต้องอธิบาย **สาเหตุ (why)** ของบั๊ก ไม่ใช่แค่บอกว่าเปลี่ยนอะไร — ใช้เพื่อ trace ย้อนหลังได้ว่าทำไมโค้ดถึงเป็นแบบนี้
-
-**อย่าข้ามขั้นตอนนี้แม้จะรีบ push** — ผู้ใช้ระบุไว้ชัดเจนว่าต้องการ version control และ changelog ที่ชัดเจนตลอดเวลา ไม่ใช่แค่ตอนที่นึกขึ้นได้
+Never skip this, even in a hurry.

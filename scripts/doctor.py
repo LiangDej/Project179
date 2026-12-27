@@ -59,6 +59,9 @@ def check_settings() -> None:
     if (read_json(DATA / "athlete.json") or {}).get("name") == "Your Name":
         report(False, "athlete.json has your own values",
                "it is still the example: wrong heart-rate zones are unsafe, fill in your own")
+    home = (read_json(DATA / "athlete.json") or {}).get("home") or {}
+    report(bool(home.get("climate")), f"Home city: {home.get('name', 'not set')}",
+           'python scripts/set_home.py "City, XX"   (without it there is no heat advice)', required=False)
 
 
 def check_history() -> None:
@@ -98,4 +101,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")     # Windows consoles default to a legacy code page
     sys.exit(main())

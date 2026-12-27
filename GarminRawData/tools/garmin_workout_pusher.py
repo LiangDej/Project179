@@ -564,7 +564,7 @@ def main():
         result = subprocess.run(
             [sys.executable, str(TOOLS_DIR / "session_prescriber.py"),
              "--week", args.week, "--json"],
-            capture_output=True, text=True
+            capture_output=True, encoding="utf-8"
         )
         if result.returncode != 0:
             print(f"❌ session_prescriber error: {result.stderr}")

@@ -1,6 +1,35 @@
 # Changelog
 
-รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
+Format: [Keep a Changelog](https://keepachangelog.com/), newest first. Every version has a git tag. Entries before 2.0 are partly in Thai.
+
+## [2.3] — 2026-12-27
+
+Why: v2.2 answered in English, but still assumed that the runner lives in Bangkok, uses kilometres and takes the author's gels.
+
+### Fixed
+- **Heat advice used Bangkok's weather for everyone.** It now uses your own city. Without one there is no heat advice instead of a wrong one.
+- Cold-weather runs counted as heat training.
+- The race forecast assumed UTC+7 unless you set an offset. It now uses the race city's own clock, daylight saving included.
+- Track, street, virtual, indoor and ultra runs were missing from distance, load and form.
+- Files were read with the system's default encoding, which breaks on Windows.
+
+### Added
+- `scripts/set_home.py "London, GB"`: stores your city's typical weather at your running hour (Open-Meteo, free, no key). `doctor.py` reminds you.
+- **Miles, mph, °F and lb:** `"units": "imperial"` in `athlete.json`. Values can be typed with a unit: `--belt 5mph`, `--temp 80F`.
+- `GARMIN_REGION=cn` for Garmin accounts registered in mainland China.
+- Optional `"sex"` in `athlete.json`, for the women's version of the load formula in heat tracking.
+
+### Changed
+- `bangkok_climate.py` is now `climate.py`; the climate table is data in `athlete.json` → `home`. **Existing users: run `set_home.py` once.**
+- Nutrition fields have neutral names (`electrolyte_na_mg`, `gel_na_mg`, `gel_carb_g`, `electrolyte_every_km`). Old names still work.
+- `--pain N` replaces `--knee N`, which still works. Old scores are read as before.
+- `tz_offset` in `races.json` is no longer used.
+
+### Docs
+- `CLAUDE.md` and the coach skill are in English and tell the agent to answer in the user's language.
+
+### Prevention
+- CI runs the demo on Windows and in miles. Tests cover cold climates, no home city, local start times and old field names, and fail when a city name returns to the code.
 
 ## [2.2] — 2026-12-27
 

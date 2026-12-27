@@ -50,7 +50,7 @@ def check(name, cond, detail=""):
 
 def run_tool(args, timeout=90):
     """Run a tool via subprocess with PYTHONPATH set. Returns (rc, stdout)."""
-    env = {**os.environ, "PYTHONPATH": f"{COACH_MCP}:{TOOLS}"}
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(COACH_MCP), str(TOOLS)))}
     try:
         p = subprocess.run([str(PYBIN), *[str(a) for a in args]],
                            cwd=str(TOOLS), env=env, capture_output=True,
@@ -302,18 +302,15 @@ def unit_p3_race_and_nutrition():
 # ===========================================================================
 def unit_p4_environmental_and_registry():
     print("\n── 5. UNIT P4: ENVIRONMENTAL & REGISTRY ─────────────────")
-    import bangkok_climate as bc
+    import climate as bc
     import weather_adjuster as wa
     import heat_acclimation as ha
     import race_registry as rr
 
-    # Bangkok climate & Ely heat correction
-    temps = [bc.morning_temp_c(m) for m in range(1, 13)]
-    check("bangkok_climate: all monthly morning temps 22-32°C",
-          all(22 <= t <= 32 for t in temps), f"{temps}")
-    check("bangkok_climate: Ely penalty 0 at <= 13°C", bc.ely_penalty_fraction(13) == 0.0)
-    check("bangkok_climate: 20°C penalty == 2.8%", abs(bc.ely_penalty_fraction(20) - 0.028) < 1e-4)
-    check("bangkok_climate: 33°C penalty == 8.0%", abs(bc.ely_penalty_fraction(33) - 0.080) < 1e-4)
+    # Ely heat correction
+    check("climate: Ely penalty 0 at <= 13°C", bc.ely_penalty_fraction(13) == 0.0)
+    check("climate: 20°C penalty == 2.8%", abs(bc.ely_penalty_fraction(20) - 0.028) < 1e-4)
+    check("climate: 33°C penalty == 8.0%", abs(bc.ely_penalty_fraction(33) - 0.080) < 1e-4)
 
     # Weather adjuster pacing helpers
     check("weather_adjuster: parse_pace 5:20 to seconds", wa.parse_pace("5:20") == 320.0)
@@ -495,7 +492,7 @@ def functional_tests():
         ["session_prescriber.py", "--week", "current"],
         ["training_planner.py"],
         ["race_pace_planner.py"],
-        ["nutrition_calculator.py", "--race", "bangsaen", "--temp", "27", "--humidity", "75"],
+        ["nutrition_calculator.py", "--temp", "27", "--humidity", "75"],
         ["training_load.py"],
         ["race_registry.py", "--all"],
     ]
@@ -749,16 +746,16 @@ def v171_tests():
     finally:
         sp.RACE_DATES = _saved
 
-    # ── Athlete dosing rule (was: 2–3 Prevo bundled per water station) ──
-    _rule = {"prevo_every_km": 4, "gel_every_km": 6, "max_prevo_per_stop": 1,
-             "pre_prevo": 1, "pre_gel": 1, "skip_last_km": 2}
+    # ── Athlete dosing rule (was: 2–3 electrolyte bundled per water station) ──
+    _rule = {"electrolyte_every_km": 4, "gel_every_km": 6, "max_electrolyte_per_stop": 1,
+             "pre_electrolyte": 1, "pre_gel": 1, "skip_last_km": 2}
     hm = nc.schedule_plan(21.0975, 3000, _rule)
-    check("nutrition: HM rule → Prevo at 4/8/12/16, gel at 6/12/18",
-          [x["km"] for x in hm["stops"] if x["prevo"]] == [4, 8, 12, 16]
+    check("nutrition: HM rule → electrolyte at 4/8/12/16, gel at 6/12/18",
+          [x["km"] for x in hm["stops"] if x["electrolyte"]] == [4, 8, 12, 16]
           and [x["km"] for x in hm["stops"] if x["gel"]] == [6, 12, 18], str(hm["stops"]))
-    check("nutrition: never more than 1 Prevo at once", hm["max_prevo_at_once"] == 1)
+    check("nutrition: never more than 1 electrolyte at once", hm["max_electrolyte_at_once"] == 1)
     check("nutrition: Na total = (pre + in-race) × label values",
-          hm["plan_na"] == 5 * nc.PREVO_NA_MG + 4 * nc.AMINOVITAL_NA, str(hm["plan_na"]))
+          hm["plan_na"] == 5 * nc.ELECTROLYTE_NA_MG + 4 * nc.GEL_NA_MG, str(hm["plan_na"]))
     fm = nc.schedule_plan(42.195, 6000, _rule)
     check("nutrition: no dose inside the last skip_last_km",
           max(x["km"] for x in fm["stops"]) <= 42.195 - 2)
@@ -869,7 +866,7 @@ def _hardcode_hits(tools_dir: Path) -> list:
     pat = {
         "hr": re.compile(r"(HR\s*[<≤>]=?\s*1[2-9]\d)|(\b1[3-9]\d\s*bpm)|(HR\s+1[3-9]\d\s*[–-]\s*1[3-9]\d)"),
         "pace": re.compile(r"^[3-8]:[0-5]\d(/km)?$"),
-        "race": re.compile(r"sponsor21|bangsaen|fuji|osaka|ATM21|Phra Rama", re.I),
+        "race": re.compile(r"sponsor21|bangsaen|fuji|osaka|ATM21|Phra Rama|bangkok|\bBKK\b", re.I),
         "product": re.compile(r"Palatinose|BAAM|AminoVital|Amino Vital|Prevo"),
     }
     hits = []
@@ -903,7 +900,7 @@ def v18_tests():
     import session_prescriber as sp
     import training_load as tl
     import race_pace_planner as rpp
-    import bangkok_climate as bc
+    import climate as bc
     import weather_adjuster as wa
     import garmin_workout_pusher as gwp
     tools = Path(sp.__file__).parent
@@ -938,12 +935,11 @@ def v18_tests():
           rpp._heat_penalty_pct(26) == round(bc.ely_penalty_fraction(26) * 100, 1))
     check("heat: weather_adjuster base penalty = shared Ely model (+ coach modifiers)",
           abs(wa.calc_penalty(26, 50, 10, 2) - bc.ely_penalty_fraction(26) * 100) < 0.01)
-    check("climate: one Bangkok table (weather_adjuster imports bangkok_climate)",
-          wa.BANGKOK_CLIMATE is bc.BANGKOK_CLIMATE)
+    check("climate: one source (weather_adjuster reads climate.py)", wa.month_climate is bc.month_climate)
     import re as _re
     check("nutrition: no literal product fallbacks in config",
-          not _re.search(r'_NP\.get\("(prevo|aminovital)_\w+",\s*\d', Path(config.__file__).read_text())
-          and config.NUTRITION["prevo_na_mg"] == config._AJ["nutrition_products"]["prevo_na_mg"])
+          not _re.search(r'_NP\.get\("(electrolyte|gel)_\w+",\s*\d', Path(config.__file__).read_text())
+          and config.NUTRITION["electrolyte_na_mg"] == config._AJ["nutrition_products"]["electrolyte_na_mg"])
     check("nutrition: one per-session protocol dict (config.DAY_NUTRITION)",
           all("NUTRITION = {" not in (tools / f).read_text() for f in ("daily_brief.py", "session_prescriber.py")))
 
@@ -1144,7 +1140,7 @@ def v181_tests():
           "if ctl_delta > 5:" in Path(tl_src := (tools / "training_load.py")).read_text())
     src_ha = (tools / "heat_acclimation.py").read_text()
     check("P1 heat_acclimation: treadmill excluded, WBGT from the shared climate table",
-          "INDOOR_TYPES" in src_ha and "BANGKOK_CLIMATE" in src_ha and "or True" not in src_ha)
+          "INDOOR_RUN_TYPES" in src_ha and "month_climate" in src_ha and "or True" not in src_ha)
     import lt2_analyzer as lt2
     check("P1 lt2_analyzer proposes the same zones as config (JD E)",
           lt2.daniels_zones(config.ATHLETE["lthr"], config.ATHLETE["rhr"], config.ATHLETE["mhr"])["E"][1]
@@ -1309,12 +1305,12 @@ def v20_tests():
     d = lambda n: (today - timedelta(days=n)).isoformat()
     pain = lambda notes, status="none": cg.pain_now(today, notes, status)["level"]
     check("v2 pain: no score → athlete.json", pain({}, "mild") == "mild")
-    check("v2 pain: 3/10 stops", pain({d(0): {"knee": 3}}) == "stop")
-    check("v2 pain: one good day does not clear it", pain({d(1): {"knee": 2}, d(0): {"knee": 0}}) == "mild"
-          and pain({d(0): {"knee": 0}}, "mild") == "mild")
+    check("v2 pain: 3/10 stops", pain({d(0): {"pain": 3}}) == "stop")
+    check("v2 pain: one good day does not clear it", pain({d(1): {"pain": 2}, d(0): {"pain": 0}}) == "mild"
+          and pain({d(0): {"pain": 0}}, "mild") == "mild")
     check("v2 pain: enough zeros clear it",
-          pain({d(i): {"knee": 0} for i in range(RULES["pain"]["clear_zero_days"])}, "mild") == "none")
-    check("v2 pain: old scores expire", pain({d(RULES["pain"]["valid_days"] + 1): {"knee": 5}}) == "none")
+          pain({d(i): {"pain": 0} for i in range(RULES["pain"]["clear_zero_days"])}, "mild") == "none")
+    check("v2 pain: old scores expire", pain({d(RULES["pain"]["valid_days"] + 1): {"pain": 5}}) == "none")
 
     # Load cap
     monday = today - timedelta(days=today.weekday())
@@ -1375,11 +1371,11 @@ def v20_tests():
     # Notes + scoreboard
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / "n.json"
-        rn.save_note(d(0), path=f, knee=1)
+        rn.save_note(d(0), path=f, pain=1)
         rn.save_note(d(0), path=f, belt_kmh=8.0)
-        check("v2 notes: second call keeps the first field", rn.load_notes(f)[d(0)] == {"knee": 1, "belt_kmh": 8.0})
+        check("v2 notes: second call keeps the first field", rn.load_notes(f)[d(0)] == {"pain": 1, "belt_kmh": 8.0})
         try:
-            rn.save_note(d(0), path=f, knee=11); bad = False
+            rn.save_note(d(0), path=f, pain=11); bad = False
         except ValueError:
             bad = True
         check("v2 notes: score outside 0-10 refused", bad)
@@ -1465,6 +1461,79 @@ def v20_tests():
         check(f"v2 flow: {' '.join(args)}", rc == 0, out[-200:])
 
 
+def v23_tests():
+    """A runner outside Thailand: other weather, other units, other settings files."""
+    print("\n── v2.3: RUNNERS ANYWHERE ───────────────────────────────")
+    import re, tempfile, shutil, importlib.util
+    import units, climate, activity_loader as al, heat_acclimation as ha, run_notes as rn, config
+    im = units.to_imperial
+    for metric, want in (("Easy 6 km | Pace 5:58–7:08/km", "Easy 3.7 mi | Pace 9:36–11:29/mi"), ("belt 8.0 km/h", "belt 5 mph"),
+                         ("27°C / 80%", "81°F / 80%"), ("+1.5°C buffer", "+2.7°F buffer"), ("+8 sec/km", "+13 sec/mi"),
+                         ("Long 18→10 km", "Long 11.2→6.2 mi"), ("27 km/week", "16.8 mi/week"), ("km 0–5: easy", "mile 0–3.1: easy"),
+                         ("5×1 km @ 4:41/km", "5×1 km @ 7:32/mi"), ("HR < 155 bpm, 45 min", "HR < 155 bpm, 45 min"),
+                         ("Sub 1:59:59 on 2026-12-27", "Sub 1:59:59 on 2026-12-27"), ("70 kg", "154 lb"),
+                         ("Marathon 42 km", "Marathon 26.2 mi"), ("~10 km/day", "~6.2 mi/day")):
+        check(f"v2.3 miles: {metric}", im(metric) == want, im(metric))
+    check("v2.3 typed units: 5mph, 80F and plain metric", units.speed_kmh("5mph") == 8.05 and units.temp_c("80F") == 26.67
+          and units.speed_kmh("8.0") == 8.0 and units.temp_c("-5") == -5)
+    check("v2.3 every kind of outdoor and indoor run counts",
+          {"running", "track_running", "street_running", "trail_running", "treadmill_running", "virtual_run"} <= al.RUN_TYPES)
+
+    saved = climate.HOME
+    try:
+        climate.HOME = {}
+        check("v2.3 no home city = no guess about the weather", climate.morning_temp_c(7) is None and climate.ely_penalty_fraction(None) == 0)
+    finally:
+        climate.HOME = saved
+    saved = ha.HOME_WBGT, ha.load_heat_trimp
+    try:
+        days = {str(date.today() - timedelta(days=i)): {"trimp": 90.0, "h_trimp": 90.0, "wbgt": 5.0} for i in range(14)}
+        ha.HOME_WBGT, ha.load_heat_trimp = {m: 5.0 for m in range(1, 13)}, lambda n: days
+        check("v2.3 fourteen cold runs are not heat training", ha.analyze(30)["status"] == "Minimal acclimation")
+        ha.HOME_WBGT, ha.load_heat_trimp = {}, saved[1]
+        check("v2.3 no home city: heat analysis runs and claims nothing", ha.analyze(30)["status"] == "Minimal acclimation")
+    finally:
+        ha.HOME_WBGT, ha.load_heat_trimp = saved
+
+    check("v2.3 old nutrition field names still work",
+          config._new_names({"prevo_na_mg": 1, "gel_name": "x"}) == {"electrolyte_na_mg": 1, "gel_name": "x"})
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "n.json"
+        f.write_text('{"2026-01-01": {"knee": 2}}', encoding="utf-8")
+        check("v2.3 old pain scores still count", rn.load_notes(f) == {"2026-01-01": {"pain": 2}})
+
+    spec = importlib.util.spec_from_file_location("set_home", ROOT / "scripts" / "set_home.py")
+    sh = importlib.util.module_from_spec(spec); spec.loader.exec_module(sh)
+    hourly = {"time": ["2025-01-01T06:00", "2025-01-02T06:00", "2025-01-01T12:00"], **{k: [2, 4, 30] for k in sh.FIELDS}}
+    check("v2.3 set_home averages only the running hour", sh.monthly(hourly, 6) == {"1": [3, 3, 3, 3]})
+
+    # The forecast slot must use the race city's clock, wherever the computer is
+    import weather_adjuster as wa, io, contextlib
+    from datetime import timezone
+    start = datetime(2027, 4, 19, tzinfo=timezone.utc)
+    slots = [{"local": start + timedelta(hours=h), "temp": float(h), "humidity": 50, "dew": 5.0, "wind": 1.0, "desc": ""} for h in range(0, 24, 3)]
+    saved = wa._loc, wa.fetch_forecast
+    try:
+        wa._loc, wa.fetch_forecast = lambda r: {"name": "Boston", "lat": 42.3, "lon": -71.0}, lambda a, b: slots
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            wa.forecast_lookahead("x", "09:30", days=1)
+        check("v2.3 forecast picks the slot nearest the local start", re.search(r"2027-04-19\s+9\.0", buf.getvalue()), buf.getvalue())
+    finally:
+        wa._loc, wa.fetch_forecast = saved
+
+    # The whole coach in miles, on made-up data: no metric distance or pace may slip through
+    from concurrent.futures import ThreadPoolExecutor
+    routes = ("brief", "week", "load", "race", "season")
+    with ThreadPoolExecutor(3) as pool:
+        runs = list(pool.map(lambda x: subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "demo.py"), x], capture_output=True, text=True, encoding="utf-8",
+            timeout=90, env={**os.environ, "P179_UNITS": "imperial"}), routes))
+    for route, r in zip(routes, runs):
+        left = re.findall(r".*(?:\d ?km\b(?! @)|/km|\d ?°C|\d k$).*", r.stdout, re.M)
+        check(f"v2.3 demo {route} in miles has no stray metric value", r.returncode == 0 and not left, str(left[:3]) + r.stderr[-200:])
+
+
 def main():
     _require_athlete_data()
     print("=" * 60)
@@ -1500,6 +1569,7 @@ def main():
     v181_tests()
     v19_tests()
     v20_tests()
+    v23_tests()
 
     passed = sum(1 for _, ok, _ in _RESULTS if ok)
     total  = len(_RESULTS)

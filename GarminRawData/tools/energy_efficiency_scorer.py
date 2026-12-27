@@ -105,7 +105,7 @@ def _get_bb_for_date(date_str: str) -> tuple[int | None, int | None]:
     if not path.exists():
         return None, None
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         return data.get("bb_high"), data.get("bb_low")
     except Exception:
         return None, None

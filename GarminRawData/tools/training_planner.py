@@ -363,10 +363,10 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         q1 = presc.get("quality1") or {"workout": "— (easy only)"}
         q2 = presc.get("quality2")
         long_note = presc.get("long_note", "")
-        print(f"   {phase_key.replace('_',' ').title():<16} Q1: {q1['workout'][:45]}")
+        print(f"   {phase_key.replace('_',' ').title():<16} Q1: {q1['workout']}")
         if q2 and presc.get("quality_max", 1) >= 2:
-            print(f"   {'':16} Q2: {q2['workout'][:45]}")
-        print(f"   {'':16} Long: {long_note[:50]}")
+            print(f"   {'':16} Q2: {q2['workout']}")
+        print(f"   {'':16} Long: {long_note}")
     print("=" * 70)
 
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-run_notes.py — what the watch cannot know: knee score, belt speed, gels.
+run_notes.py — what the watch cannot know: pain score, belt speed, gels.
 
-    python3 run_notes.py --knee 1 --belt 8.0 --gels 2 --note "ตึงตอนเช้า"
-    python3 run_notes.py --date 2026-12-28 --knee 0
+    python3 run_notes.py --pain 1 --belt 8.0 --gels 2 --note "stiff in the morning"
+    python3 run_notes.py --date 2026-12-28 --pain 0
     python3 run_notes.py --list
 
 One entry per date (a second call the same day updates only the fields given).
@@ -18,14 +18,19 @@ import os
 from datetime import date
 from pathlib import Path
 from i18n import tr
+from units import speed_kmh
 
 NOTES_FILE = Path(__file__).resolve().parent.parent / "run_notes.json"
-FIELDS = ("knee", "belt_kmh", "gels", "note")
+FIELDS = ("pain", "belt_kmh", "gels", "note")
 
 
 def load_notes(path: Path | None = None) -> dict[str, dict]:
     path = path or NOTES_FILE
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for n in notes.values():
+        if "knee" in n:                      # the field's name until v2.3
+            n.setdefault("pain", n.pop("knee"))
+    return notes
 
 
 def note_for(day: str) -> dict:
@@ -35,9 +40,9 @@ def note_for(day: str) -> dict:
 def save_note(day: str, path: Path | None = None, **fields) -> dict:
     path = path or NOTES_FILE
     date.fromisoformat(day)
-    knee = fields.get("knee")
-    if knee is not None and not 0 <= knee <= 10:
-        raise ValueError(tr("knee must be 0–10", "knee ต้องเป็น 0–10"))
+    pain = fields.get("pain")
+    if pain is not None and not 0 <= pain <= 10:
+        raise ValueError(tr("pain must be 0–10", "คะแนนเจ็บต้องเป็น 0–10"))
     notes = load_notes(path)
     notes.setdefault(day, {}).update({k: v for k, v in fields.items() if k in FIELDS and v is not None})
     tmp = path.with_suffix(".tmp")
@@ -47,18 +52,18 @@ def save_note(day: str, path: Path | None = None, **fields) -> dict:
 
 
 def _fmt(day: str, n: dict) -> str:
-    parts = [tr(f"knee {n['knee']:g}/10",
-                f"เข่า {n['knee']:g}/10") if "knee" in n else "", tr(f"belt {n['belt_kmh']} km/h",
+    parts = [tr(f"pain {n['pain']:g}/10",
+                f"เจ็บ {n['pain']:g}/10") if "pain" in n else "", tr(f"belt {n['belt_kmh']} km/h",
                                                                  f"ลู่ {n['belt_kmh']} km/h") if "belt_kmh" in n else "",
              tr(f"gels {n['gels']:g}", f"เจล {n['gels']:g}") if "gels" in n else "", n.get("note", "")]
     return f"   {day}  " + " | ".join(p for p in parts if p)
 
 
 def main():
-    p = argparse.ArgumentParser(description="Knee score / belt speed / gels per day")
+    p = argparse.ArgumentParser(description="Pain score / belt speed / gels per day")
     p.add_argument("--date", default=date.today().isoformat())
-    p.add_argument("--knee", type=float, help="0–10")
-    p.add_argument("--belt", type=float, dest="belt_kmh", help="km/h")
+    p.add_argument("--pain", "--knee", type=float, dest="pain", help="0–10 at your sore spot")
+    p.add_argument("--belt", type=speed_kmh, dest="belt_kmh", help="8.0 (km/h) or 5mph")
     p.add_argument("--gels", type=float)
     p.add_argument("--note")
     p.add_argument("--list", action="store_true")
@@ -66,8 +71,8 @@ def main():
     fields = {k: getattr(a, k) for k in FIELDS}
     if not a.list:
         if all(v is None for v in fields.values()):
-            p.error(tr("give at least one value: --knee --belt --gels --note",
-                       "ใส่อย่างน้อยหนึ่งค่า: --knee --belt --gels --note"))
+            p.error(tr("give at least one value: --pain --belt --gels --note",
+                       "ใส่อย่างน้อยหนึ่งค่า: --pain --belt --gels --note"))
         try:
             print(tr("✅ Saved\n", "✅ บันทึกแล้ว\n") + _fmt(a.date, save_note(a.date, **fields)))
         except ValueError as e:

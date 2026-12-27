@@ -4,9 +4,9 @@ heat_acclimation.py — TRIMP heat-adjusted training load + heat-acclimation tra
 
 Science:
   - TRIMP (Bannister 1991): duration_min × HR_ratio × e^(b × HR_ratio)
-    where HR_ratio = (avgHR - RHR) / (maxHR - RHR), b=1.92 (men)
+    where HR_ratio = (avgHR - RHR) / (maxHR - RHR), b=1.92 (men), 1.67 (women)
   - Heat-adjusted TRIMP: TRIMP × WBGT_multiplier
-    WBGT from Bangkok monthly climate (Stull 2011 approximation)
+    WBGT from your home city's monthly climate (Stull 2011 approximation)
   - Heat acclimation: substantial adaptation ~10–14 days heat exposure
     (Nielsen & Nybo 2003; Lorenzo et al. 2010)
   - Acclimation decay: ~50% retained at 2 weeks, lost by 4 weeks
@@ -19,7 +19,7 @@ Science:
 Usage:
     python3 heat_acclimation.py                  # current acclimation status
     python3 heat_acclimation.py --days 60        # 60-day window
-    python3 heat_acclimation.py --race-plan      # Bangkok heat-acclimation → current A-race advice
+    python3 heat_acclimation.py --race-plan      # (kept for compatibility)
 """
 
 import sys, os, json, math, argparse
@@ -57,21 +57,22 @@ except Exception:
     sys.exit(1)
 
 # ---------------------------------------------------------------------------
-# Bangkok monthly WBGT (6 AM training time — Stull 2011 approx)
+# Monthly WBGT at your home city and running hour (Stull 2011 approx)
 # ---------------------------------------------------------------------------
-# Derived from the ONE climate table (bangkok_climate) + Stull WBGT
+# Derived from athlete.json home (climate.py) + Stull WBGT
 # (weather_adjuster.calc_wbgt) — was a separate hand-typed table (v1.8.1).
-from bangkok_climate import BANGKOK_CLIMATE  # noqa: E402
+from activity_loader import INDOOR_RUN_TYPES  # noqa: E402
+from climate import home_name, month_climate  # noqa: E402
 from weather_adjuster import calc_wbgt  # noqa: E402
-BANGKOK_WBGT = {m: round(calc_wbgt(t, rh), 1) for m, (t, rh, _dew, _wind) in BANGKOK_CLIMATE.items()}
-INDOOR_TYPES = {"treadmill_running", "indoor_running"}   # AC gym ≠ heat exposure
+HOME_WBGT = {m: round(calc_wbgt(c[0], c[1]), 1) for m in range(1, 13) if (c := month_climate(m))}
+HEAT_WBGT = 21.0     # below this a run is no heat exposure
 COOL_RACE_C = 20.0   # race expected below this → acclimation not race-relevant
 
 # WBGT → heat stress multiplier for TRIMP
 # Below 21°C (temperate): no heat stress bonus
 # Above 28°C: significant cardiovascular strain
 def wbgt_multiplier(wbgt: float) -> float:
-    if wbgt < 21:
+    if wbgt < HEAT_WBGT:
         return 1.0
     elif wbgt < 24:
         return 1.08 + (wbgt - 21) / 3 * 0.07   # 1.08–1.15
@@ -82,7 +83,7 @@ def wbgt_multiplier(wbgt: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# TRIMP (Bannister 1991, gender-corrected for male)
+# TRIMP (Bannister 1991; separate factors for men and women)
 # ---------------------------------------------------------------------------
 def calc_trimp(avg_hr: float, duration_sec: float) -> float:
     if avg_hr <= RHR or duration_sec <= 0:
@@ -93,8 +94,9 @@ def calc_trimp(avg_hr: float, duration_sec: float) -> float:
     hr_ratio = (avg_hr - RHR) / hrr_denom
     hr_ratio  = max(0.0, min(hr_ratio, 1.0))
     dur_min  = duration_sec / 60.0
-    b = 1.92  # male coefficient (Bannister 1991)
-    return round(dur_min * hr_ratio * math.exp(b * hr_ratio), 1)
+    a, b = (0.86, 1.67) if ATHLETE.get("sex") == "female" else (0.64, 1.92)
+    # divided by the men's factor: the 100/200 thresholds were set on that scale
+    return round(dur_min * hr_ratio * a / 0.64 * math.exp(b * hr_ratio), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -150,15 +152,14 @@ def load_heat_trimp(days: int = 90) -> dict[str, dict]:
         if d < cutoff:
             continue
 
-        if (a.get("activityType") or {}).get("typeKey") in INDOOR_TYPES:
+        if (a.get("activityType") or {}).get("typeKey") in INDOOR_RUN_TYPES:
             continue   # indoor treadmill: no outdoor heat stress (v1.8.1)
         avg_hr   = a.get("averageHR", 0) or 0
         dur_sec  = a.get("duration", 0) or 0
         trimp    = calc_trimp(avg_hr, dur_sec)
 
-        # WBGT from Bangkok monthly climate (training location = Bangkok)
-        wbgt     = BANGKOK_WBGT.get(d.month, 25.0)
-        mult     = wbgt_multiplier(wbgt)
+        wbgt     = HOME_WBGT.get(d.month)          # None: no home city, heat unknown
+        mult     = wbgt_multiplier(wbgt) if wbgt is not None else 1.0
         h_trimp  = round(trimp * mult, 1)
         bonus    = round(h_trimp - trimp, 1)
 
@@ -185,14 +186,15 @@ def analyze(days: int = 60) -> dict:
     daily = load_heat_trimp(days)
 
     # Build daily heat_trimp lookup (date_str -> h_trimp)
-    daily_ht = {ds: v["h_trimp"] for ds, v in daily.items()}
+    # Only days warm enough to adapt to: seven winter runs in London are not heat training.
+    daily_ht = {ds: v["h_trimp"] for ds, v in daily.items() if (v["wbgt"] or 0) >= HEAT_WBGT}
 
     # Current acclimation score (14-day window)
     score_now = acclimation_score(daily_ht, today, window=14)
 
     # Status needs load AND repeated exposure: one long race effort scored
     # "well acclimated" after a month on an air-conditioned treadmill (Dec 2026).
-    sessions_14d = sum(str(today - timedelta(days=i)) in daily for i in range(14))   # days, not files
+    sessions_14d = sum(str(today - timedelta(days=i)) in daily_ht for i in range(14))   # days, not files
     if score_now >= ACCL_THRESHOLD_GOOD and sessions_14d >= HEAT["sessions_good"]:
         accl_status = "Well acclimated"
     elif score_now >= ACCL_THRESHOLD_FAIR and sessions_14d >= HEAT["sessions_fair"]:
@@ -222,7 +224,7 @@ def analyze(days: int = 60) -> dict:
         ws     = today - timedelta(days=today.weekday() + w_offset * 7)
         w_trimp = sum(daily.get(str(ws + timedelta(days=i)), {}).get("trimp",   0) for i in range(7))
         w_htrimp= sum(daily.get(str(ws + timedelta(days=i)), {}).get("h_trimp", 0) for i in range(7))
-        w_wbgt  = BANGKOK_WBGT.get(ws.month, 25.0)
+        w_wbgt  = HOME_WBGT.get(ws.month)
         w_bonus = round(w_htrimp - w_trimp, 1)
         history.append({
             "week_start": str(ws),
@@ -252,7 +254,7 @@ def analyze(days: int = 60) -> dict:
             "status": "normal"
         })
         phases.append({
-            "range": "Last 4 weeks in BKK",
+            "range": "Last 4 weeks at home",
             "desc": "Maintain 1-2 saunas/week (20min post-run) to protect stroke volume",
             "status": "sauna_active"
         })
@@ -286,8 +288,6 @@ def analyze(days: int = 60) -> dict:
         "pv_benefit": round(pv_benefit, 1),
         "pv_perf": pv_perf,
         "days_to_race": days_to_race,
-        "last_bkk_day": str(RACE_DATE),
-        "days_to_last_bkk": days_to_race,
         "score_race_day": score_race_day,
         "pv_race": round(pv_race, 1),
         "pv_race_perf": pv_race_perf,
@@ -303,13 +303,17 @@ def main():
                         help="(kept for compatibility — the race plan is always shown)")
     args = parser.parse_args()
 
+    if not HOME_WBGT:
+        print(tr("ℹ️  Heat tracking needs your city: python scripts/set_home.py \"City, XX\"",
+                 "ℹ️  ต้องตั้งเมืองที่ซ้อมก่อน: python scripts/set_home.py \"City, XX\""))
+        return
     r = analyze(args.days)
 
     status_emoji = {"Well": "🟢", "Partially": "🟡"}.get(r["status"].split()[0], "🔴")
 
     print("=" * 65)
     print(f"🌡️  HEAT ACCLIMATION TRACKER — {r['as_of']}")
-    print(f"   Bangkok training → Race Day ({RACE_DATE})")
+    print(f"   {home_name()} training → Race Day ({RACE_DATE})")
     print("=" * 65)
     print()
 
