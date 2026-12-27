@@ -221,6 +221,16 @@ def _preferred_long_day() -> str:
     return day if day in _DAY_ORDER else "sunday"
 
 
+def run_days() -> int:
+    return sum(t not in ("rest", "strength") for t in weekly_structure(1).values())
+
+
+def taper_long_km(taper: dict, km_target: float) -> int:
+    """12 km is short for most, but less than an average day at 130 km a week."""
+    cap = taper["long_cap"]
+    return cap if taper.get("long_cap_fixed") else max(cap, round((km_target or 0) / run_days()))
+
+
 def easy_min_km(km_target: float) -> int:
     return EASY_MIN_KM if km_target >= SMALL_WEEK_KM else max(SMALL_WEEK_MIN_KM, round(km_target / 5))
 
@@ -503,6 +513,10 @@ def _long_override(phase_info: dict | None, monday: date) -> dict | None:
     return dict(v) if isinstance(v, dict) else {"km": v}
 
 
+def _long_index(ws: dict) -> int:
+    return next(i for i, t in ws.items() if t == "long")
+
+
 def _fit_week(ws: dict, monday: date, km_target: float, long_km: float,
               presc: dict) -> tuple[dict, int, list]:
     """(structure, easy_km, dropped weekdays) so the DAYS add up to km_target.
@@ -553,7 +567,8 @@ def _fit_week(ws: dict, monday: date, km_target: float, long_km: float,
         vals = {i: fixed(i, t) for i, t in ws.items()}
         base = sum(v for v in vals.values() if v)
         n = sum(1 for v in vals.values() if v is None)
-        easy = max(easy_min, min(max(EASY_MAX_KM, round(km_target * EASY_MAX_SHARE)), round(max(0, km_target - base) / max(1, n))))
+        top = long_km if "long" in ws.values() and vals[_long_index(ws)] else km_target   # the long run stays the longest
+        easy = max(easy_min, min(top, max(EASY_MAX_KM, round(km_target * EASY_MAX_SHARE)), round(max(0, km_target - base) / max(1, n))))
         over = base + n * easy - km_target
         can = [i for i, v in vals.items() if v is None and ws[i] == "easy"]
         # only drop when it lands closer to the target than keeping the day
@@ -629,7 +644,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
     long_rule = (phase_info or {}).get("long_rule", "general")
     if phase_name not in ("taper", "recovery"):
         cap, why = long_run_cap(km_target, VDOT_PACES["E"], long_rule,
-                                (phase_info or {}).get("long_max_min"))
+                                (phase_info or {}).get("long_max_min"), run_days())
         if cap and long_plan > cap:
             long_km = max(easy_min_km(km_target), int(cap))
             long_capped = f"Long {long_plan}→{long_km} km ({why})"
@@ -637,7 +652,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
     # The daily plan caps the long run inside a race's taper; show the same here.
     _, _, taper = active_taper(monday + timedelta(days=_DAY_ORDER.index(_preferred_long_day())))
     if taper:
-        long_km = min(long_km, taper["long_cap"])
+        long_km = min(long_km, taper_long_km(taper, km_target))
     if km_target and long_km > km_target * DAY_SHARE_MAX:
         long_km = max(SMALL_WEEK_MIN_KM, int(km_target * DAY_SHARE_MAX))
 

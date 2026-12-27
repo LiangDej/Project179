@@ -40,7 +40,7 @@ from config import (ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS,  # noqa: E402
 from jd_rules import render_quality, render_long, long_m_finish, fmt_pace  # noqa: E402
 from readiness import (TAPER_PROFILES, taper_profile,  # noqa: E402,F401
                        active_races, active_taper, readiness_assess, post_race_recovery)
-from training_planner import week_plan, WU_CD_KM  # noqa: E402
+from training_planner import taper_long_km, week_plan, WU_CD_KM  # noqa: E402
 from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
 
 # Races: races.json via race_registry — no fallback race (v1.8: the old
@@ -231,7 +231,7 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     elif day_type == "long":
         km = wi["long_km"]
         if in_taper:
-            km = min(km, tp["long_cap"])
+            km = min(km, taper_long_km(tp, weekly))
         lspec = presc.get("long_spec") or {}
         s.update(label="📏 Long Run",
                  workout=render_long(lspec, km, VDOT_PACES, HR_ZONE_BOUNDS, weekly_km=weekly),

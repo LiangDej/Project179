@@ -55,6 +55,7 @@ def taper_profile(race: dict) -> dict:
         prof["window"] = int(race["taper_days"])
     if race.get("taper_long_cap"):
         prof["long_cap"] = int(race["taper_long_cap"])
+        prof["long_cap_fixed"] = True      # the runner's own number: never raised
     return prof
 
 

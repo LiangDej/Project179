@@ -22,7 +22,7 @@ sys.path[:0] = [str(DATA / "tools"), str(ROOT / "skills" / "garmin_coach_mcp")]
 
 from coach_rules import RULES  # noqa: E402
 from config import VDOT_PACES  # noqa: E402
-from jd_rules import long_run_cap  # noqa: E402
+from jd_rules import LONG_MAX_MIN, long_run_cap  # noqa: E402
 from race_registry import active_race_key, get_race  # noqa: E402
 from training_planner import weekly_structure  # noqa: E402
 from units import distance_km  # noqa: E402
@@ -57,15 +57,16 @@ def split_weeks(build: int) -> list[tuple[str, int]]:
 def prescriptions(name: str, now_km: float, peak_km: float) -> dict:
     two = 2 if peak_km >= RULE["two_quality_from_km"] else 1
     long = {"start_km": 8, "peak_km": 8, "m_finish_km": 0, "note": "All easy"}
-    specific = {"5K": (I_REPS, T_BLOCKS), "10K": (T_INTERVALS, I_REPS), "half": (T_BLOCKS, I_REPS), "marathon": (T_BLOCKS, M_BLOCK)}[name]
+    specific = {"5K": (I_REPS, T_BLOCKS), "10K": (T_INTERVALS, I_REPS), "half": (T_BLOCKS, I_REPS), "marathon": (T_BLOCKS, {**M_BLOCK, "km": max(5, min(24, round(peak_km * RULE["m_week_share"])))})}[name]
+    beginner = peak_km < RULE["no_quality_below_km"]      # easy running and strides are enough
     return {
         "base": {"focus": "Build the base: easy distance first", "long": long, "quality1": T_BLOCKS, "quality2": STRIDES,
                  "quality_max": 0 if now_km < RULE["no_quality_below_km"] else 1},
         "quality": {"focus": "Raise threshold and speed", "long": long, "quality1": T_INTERVALS,
-                    "quality2": R_REPS if name in ("5K", "10K") else I_REPS, "quality_max": two},
-        "race_specific": {"focus": f"Get ready for the {name}", "quality1": specific[0], "quality2": specific[1], "quality_max": two,
+                    "quality2": R_REPS if name in ("5K", "10K") else I_REPS, "quality_max": 0 if beginner else two},
+        "race_specific": {"focus": f"Get ready for the {name}", "quality1": specific[0], "quality2": specific[1], "quality_max": 0 if beginner else two,
                           "long": {**long, "m_finish_km": 5 if name == "marathon" else 0}},
-        "taper": {"focus": "Less distance, same speed: arrive fresh", "long": long, "quality_max": 1,
+        "taper": {"focus": "Less distance, same speed: arrive fresh", "long": long, "quality_max": 0 if beginner else 1,
                   "quality1": {**T_BLOCKS, "reps": 2, "note": "Same pace, less of it"}, "quality2": {"type": "easy", "km": 6}},
         "recovery": {"focus": "Easy running only", "long": long, "quality_max": 0},
     }
@@ -77,7 +78,9 @@ def build(race: dict, now_km: float, longest_km: float, today: date, days: int, 
     total = ((race_day - timedelta(days=race_day.weekday())) - first).days // 7 + 1
     # A Monday–Wednesday race leaves no easy days in race week, so the taper starts a week earlier.
     tapers = [*name_rule["taper"], *([RACE_WEEK_SHARE] if race_day.weekday() <= 2 else [])][-total:]
-    peak = max(now_km, min(now_km * RULE["peak_ratio"], name_rule["enough_km"], days * RULE["km_per_run_day"]))
+    more = RULE["peak_ratio_long"]
+    ratio = min(more["max"], RULE["peak_ratio"] + more["per_week"] * max(0, total - more["from_weeks"]))
+    peak = max(now_km, min(now_km * ratio, name_rule["enough_km"], days * RULE["km_per_run_day"]))
     marathon = name_rule["name"] == "marathon"
     level, long_level, monday, phases, done_peak, longest = now_km, longest_km, first, [], now_km, longest_km
 
@@ -88,10 +91,10 @@ def build(race: dict, now_km: float, longest_km: float, today: date, days: int, 
         return min(km, max(RULES["load"]["return_week_km"], before * RULES["load"]["acwr_max"] * CAP_MARGIN)) if known else km
 
     def long_for(km: float, wanted: float) -> int:
-        cap, _ = long_run_cap(km, VDOT_PACES["E"], "marathon" if marathon else "general")
+        cap, _ = long_run_cap(km, VDOT_PACES["E"], "marathon" if marathon else "general", run_days=days)
         if marathon:
             cap = min(cap, km * RULE["long_share"])
-        return max(MIN_LONG_KM, int(min(wanted, cap, name_rule["long_km"])))
+        return max(MIN_LONG_KM, int(min(wanted, cap, max(name_rule["long_km"], km * RULE["long_week_share"]))))
 
     for key, weeks in [*split_weeks(total - len(tapers)), ("taper", len(tapers))]:
         kms, longs = {}, {}
@@ -156,8 +159,12 @@ def main() -> int:
             print(f"   {monday}  {km:>3} km   long run {ph['long_weeks'][monday]} km")
     top = max(v for ph in plan["phases"] for v in ph["long_weeks"].values())
     need = race["dist_km"] * RULES["scoreboard"]["long_run_share"]
-    if race["dist_km"] >= RULES["scoreboard"]["endurance_from_km"] and top < need:
-        print(f"\n⚠️  The longest run only reaches {top} km (a {race['dist_km']:g} km race wants about {need:.0f}). "
+    time_cap = int(long_run_cap(None, VDOT_PACES["E"])[0])
+    if race["dist_km"] >= RULES["scoreboard"]["endurance_from_km"] and min(time_cap, need) == time_cap and top >= time_cap - 1:
+        print(f"\nℹ️  The longest run is {top} km: about {LONG_MAX_MIN} minutes at your easy pace. Longer costs more recovery than it gives. "
+              "On race day start slower than you think you need to.")
+    elif race["dist_km"] >= RULES["scoreboard"]["endurance_from_km"] and top < min(need, time_cap):
+        print(f"\n⚠️  The longest run only reaches {top} km (a {race['dist_km']:g} km race wants about {min(need, time_cap):.0f}). "
               "A later or shorter race would be safer than forcing more distance.")
     if not a.write:
         print("\nPreview only. Save it with --write")

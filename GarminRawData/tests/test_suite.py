@@ -1226,8 +1226,10 @@ def v19_tests():
     if fm:
         p = rpp.plan_race(fm, None, None, None)
         fac = config.ATHLETE.get("fm_endurance_factor") or 1.0
-        check("v1.9 marathon pace plan default = VDOT time x endurance factor",
-              abs(p["goal_min"] - p["lab_min"] * fac) < 0.2, f"{p['goal_min']} vs {p['lab_min']}x{fac}")
+        own = min(p["race_goals"].values(), default=0)      # v2.4: a slower goal of the runner's own wins
+        check("v1.9 marathon pace plan default = VDOT time x endurance factor, or the runner's slower goal",
+              abs(p["personal_min"] - p["lab_min"] * fac) < 0.2 and p["goal_min"] == max(p["personal_min"], own),
+              f"{p['goal_min']} vs {p['lab_min']}x{fac}, own {own}")
         check("v1.9 marathon pace plan: --goal still wins", rpp.plan_race(fm, 240, None, None)["goal_min"] == 240)
 
     import socket
@@ -1580,6 +1582,26 @@ def v24_tests():
           not sc.is_easy({"averageHR": config.HR_ZONE_BOUNDS["Z3_T"][1], "distance": 21000, "duration": 7000}))
     check("v2.4 miles leave command options alone", units.to_imperial("use --weekly-km 20km") == "use --weekly-km 12.4 mi",
           units.to_imperial("use --weekly-km 20km"))
+
+    # Every kind of runner, first 5K to elite
+    slow_r = [v for v in range(18, 86) if vm.jd_paces(v)["R"][1] >= vm.jd_paces(v)["I"][0]]
+    check("v2.4 repetition pace is faster than interval pace for every VDOT", not slow_r, str(slow_r))
+    import jd_rules, race_scoreboard as rs
+    cap = lambda km, days: jd_rules.long_run_cap(km, (491, 581), run_days=days)[0]
+    check("v2.4 3 runs a week: the long run is longer than the average run", cap(12, 3) >= 5 and cap(40, 6) == 12, str(cap(12, 3)))
+    t12 = {"long_cap": 12}
+    check("v2.4 taper long run fits 136 km a week, and an own limit stays",
+          tp.taper_long_km(t12, 136) > 12 and tp.taper_long_km({**t12, "long_cap_fixed": True}, 136) == 12 and tp.taper_long_km(t12, 30) == 12)
+    now = vm.predict_race_time(config.ATHLETE["vdot"], 10000)
+    rows = [rs.goal_rows({"dist_km": 10, "goal_min": now * k}, 60)[0] for k in (0.6, 0.98, 1.1)]
+    check("v2.4 an impossible goal is named as such, a near one is not", [r["far"] for r in rows] == [True, False, False], str(rows))
+    key, race = next((k, r) for k, r in rpp.RACES.items())
+    kept = dict(race)
+    try:
+        race.update(default_goal_min=900, goal_tiers={})
+        check("v2.4 race plan follows a goal slower than the prediction", rpp.plan_race(key, None, None, None)["goal_min"] == 900)
+    finally:
+        race.clear(); race.update(kept)
 
     nights = [subprocess.run([sys.executable, str(ROOT / "scripts" / "demo.py"), *x], capture_output=True, text=True,
                              encoding="utf-8", timeout=90).stdout for x in ([], ["--bad-night"])]

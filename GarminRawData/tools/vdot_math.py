@@ -104,6 +104,7 @@ def vdot_to_pace_sec(vdot: float, pct_vo2max: float) -> float:
 # ---------------------------------------------------------------------------
 JD_PCT = {"E": (0.74, 0.59), "T": (0.88, 0.86), "I": (1.00, 0.975)}
 JD_SINGLE_PACE_TOL_S = 3
+R_FASTER_THAN_I_S = 10
 
 
 def jd_paces(vdot: float) -> dict:
@@ -114,5 +115,7 @@ def jd_paces(vdot: float) -> dict:
     out["M"] = (int(round(m - JD_SINGLE_PACE_TOL_S)), int(round(m + JD_SINGLE_PACE_TOL_S)))
     r_fast = predict_race_time(vdot, 1500) * 60 / 1.5
     r_slow = predict_race_time(vdot, 1609.34) * 60 / 1.60934
-    out["R"] = (int(round(r_fast)), int(round(r_slow)))
+    # For slower runners a mile takes so long that mile pace drifts to I pace or slower: keep R clearly faster.
+    over = max(0, int(round(r_slow)) - (out["I"][0] - R_FASTER_THAN_I_S))
+    out["R"] = (int(round(r_fast)) - over, int(round(r_slow)) - over)
     return {k: out[k] for k in ("E", "M", "T", "I", "R")}

@@ -14,12 +14,17 @@ Why: the coach had only ever been used by one runner. Running it as hundreds of 
 - 5K and 10K race plans used half-marathon heart rates and started too slowly.
 - Weeks under 20 km added up to more than their target; weeks near 100 km to less. When two hard days and the long run already fill a week, the second hard day becomes easy.
 - A season with no synced runs was marked as safe. It now says that nothing was checked.
+- Race plans ignored a goal slower than the prediction: a first marathoner aiming for 5:30 was paced for 5:06.
+- An impossible goal only got a ⏳. It now says how far away it is and which time to aim for.
+- On three runs a week the long run was shorter than an average run, and at 130 km a week easy days were longer than the long run.
+- Slow runners were told to pick a later race because of a long run that the 2.5-hour limit does not allow anyway.
+- Repetition pace was slower than interval pace below VDOT 21.
 - The sleep report compared race days with easy days. It now compares easy runs only, by distance per heartbeat, and says "no clear link" when the data cannot tell.
 - The morning brief showed falling fitness as `↓+0.8`. It now shows `↓-0.8`.
 - `coach.py post` without a Garmin login shows the reason instead of a traceback. Miles no longer change option names in help text.
 
 ### Added
-- **`scripts/make_plan.py`**: builds the season from your race, weeks left and the distance you really run. It warns when there is too little time for the distance.
+- **`scripts/make_plan.py`**: builds the season from your race, weeks left and the distance you really run. It warns when there is too little time for the distance, gives beginners easy running only, and uses extra months to build further.
 - `"long_run_day"` in `athlete.json`, for runners who do not go long on Sunday.
 - `demo.py --bad-night`: the same made-up runner after a bad night. The long run becomes rest.
 - `simulate_runners.py`: 100 made-up runners with different bodies, weeks, races and habits, checked against safety rules.

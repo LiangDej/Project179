@@ -251,7 +251,11 @@ def plan_race(race_key: str, goal_min: float | None, vdot_override: float | None
     personal_min = round(lab_min * factor, 1)
     basis = "goal" if goal_min is not None else ("personal" if factor > 1 else "vdot")
     if goal_min is None:
-        goal_min = personal_min
+        # A runner who wants 5:30 is not sent off at 5:06 pace because VDOT allows it.
+        own = min((race.get("goal_tiers") or {"A": race.get("default_goal_min") or 0}).values(), default=0)
+        if own > personal_min:
+            basis = "own_goal"
+        goal_min = max(personal_min, own)
         predicted_pace = goal_min * 60 / race["distance_km"]
     else:
         predicted_pace = goal_min * 60 / race["distance_km"]
@@ -344,6 +348,9 @@ def print_plan(p: dict):
             print(tr(f"   ⚠️  This goal is {_fmt_time((p['personal_min'] - p['goal_min']) * 60)} min faster than your real form today — use it only after passing the checkpoint",
                      f"   ⚠️  เป้านี้เร็วกว่าฟอร์มจริงวันนี้ {_fmt_time((p['personal_min'] - p['goal_min']) * 60)} นาที "
                   "— ใช้ได้เมื่อผ่าน checkpoint แล้วเท่านั้น"))
+    if p["basis"] == "own_goal":
+        print(tr(f"   ℹ️  Paced for your own goal. Your form allows about {_fmt_time(p['personal_min'] * 60)}: keep that for the last quarter",
+                 f"   ℹ️  วางเพซตามเป้าของคุณ ฟอร์มตอนนี้ไปได้ราว {_fmt_time(p['personal_min'] * 60)}: เก็บแรงส่วนนั้นไว้ช่วงท้าย"))
     if p["race_goals"]:
         print(tr("   Goals in races.json: ",
                  "   เป้าใน races.json: ") + " | ".join(f"{k} {_fmt_time(v * 60)}" for k, v in p["race_goals"].items()))

@@ -50,6 +50,7 @@ LONG_PCT_HIGH_VOL = 0.25
 LONG_PCT_LOW_VOL = 0.30
 LONG_LOW_VOL_KM = 64.0      # ≈ 40 mi/wk
 LONG_MAX_MIN = 150
+LONG_OVER_MEAN = 1.25       # on 3 days a week 30 % is shorter than an average run: allow 1.25 × the mean run
 
 
 def fmt_pace(sec: float) -> str:
@@ -115,9 +116,13 @@ def quality_cap_km(kind: str, weekly_km: float | None, pace: tuple | None = None
     return round(cap, 1)
 
 
-def _pct_cap(weekly_km: float) -> tuple[float, str]:
+def _pct_cap(weekly_km: float, run_days: int | None = None) -> tuple[float, str]:
     """Monotonic %-of-week cap: 30 % below 64 km/wk; above, the larger of
     25 % and the 30 %-of-64 km value (v1.8.1 — 63 km gave 18.9, 64 gave 16.0)."""
+    share = LONG_OVER_MEAN / run_days if run_days else 0
+    if share > LONG_PCT_LOW_VOL:
+        return weekly_km * share, tr(f"≤{share:.0%} of {weekly_km:g} km/week with {run_days} runs",
+                                     f"≤{share:.0%} ของ {weekly_km:g} km/สัปดาห์ เมื่อวิ่ง {run_days} วัน")
     if weekly_km < LONG_LOW_VOL_KM:
         return weekly_km * LONG_PCT_LOW_VOL, tr(f"JD ≤30% of {weekly_km:g} km/week",
                                                 f"JD ≤30% ของ {weekly_km:g} km/สัปดาห์")
@@ -136,7 +141,8 @@ def _time_label(max_min) -> str:
 
 
 def long_run_cap(weekly_km: float | None, e_pace: tuple,
-                 rule: str = "general", max_min: float | None = None) -> tuple[float | None, str]:
+                 rule: str = "general", max_min: float | None = None,
+                 run_days: int | None = None) -> tuple[float | None, str]:
     """(max long-run km, reason).
     general  : lesser of the %-of-week cap and the time cap at E pace
     marathon : time cap at E pace only (JD marathon plans)
@@ -147,7 +153,7 @@ def long_run_cap(weekly_km: float | None, e_pace: tuple,
     if rule == "marathon" or not weekly_km:
         return (round(time_cap, 1) if time_cap else None,
                 label + (" (marathon plan)" if rule == "marathon" else ""))
-    pct_cap, why = _pct_cap(weekly_km)
+    pct_cap, why = _pct_cap(weekly_km, run_days)
     if time_cap is not None and time_cap < pct_cap:
         return round(time_cap, 1), label
     return round(pct_cap, 1), why

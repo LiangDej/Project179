@@ -61,11 +61,11 @@ print(json.dumps({"zones": list(HR_ZONE_BOUNDS.values()), "paces": VDOT_PACES, "
 def make_runner(seed: int) -> dict:
     r = random.Random(seed)
     mhr = round(208 - 0.7 * r.randint(18, 74) + r.gauss(0, 7))
-    week_km = r.choice([0, 6, 10, 14, 18, 24, 30, 38, 45, 60, 80, 105])
-    days = max(r.randint(3, 6), 5 if week_km >= 60 else 4 if week_km >= 38 else 3)
-    return {"seed": seed, "mhr": mhr, "rhr": r.randint(38, 74), "vdot": round(min(72, max(24, r.gauss(41, 9))), 1),
+    week_km = r.choice([0, 6, 10, 14, 18, 24, 30, 38, 45, 60, 80, 105, 140, 180])
+    days = max(r.randint(3, 7), 6 if week_km >= 105 else 5 if week_km >= 60 else 4 if week_km >= 38 else 3)
+    return {"seed": seed, "mhr": mhr, "rhr": r.randint(38, 74), "vdot": round(min(82, max(20, r.gauss(41 + week_km / 8, 9))), 1),
             "lthr": None if r.random() < .35 else round(mhr * r.uniform(.84, .94)),
-            "week_km": week_km, "days": days, "strength": days < 6 and r.random() < .5,
+            "week_km": week_km, "days": days, "strength": days < 6 and week_km < 105 and r.random() < .5,
             "race_km": r.choice([5, 10, 21.0975, 42.195]), "race_in": r.choice([0, 1, 3, 6, 10, 17, 25, 40, 60, 90, 120, 200, 290]),
             "easy_too_hard": r.random() < .3, "skips": r.choice([.05, .35]), "pain": r.choice([0, 0, 0, 1, 2, 3, 5, 8]),
             "sick": r.random() < .15, "no_watch": r.random() < .15, "products": r.random() < .75,
@@ -144,6 +144,8 @@ def check_plan(u: dict, p: dict) -> list:
     mids = [sum(p["paces"][k]) / 2 for k in "EMTIR"]
     if mids != sorted(mids, reverse=True):
         out.append("paces out of order")
+    if p["paces"]["R"][1] >= p["paces"]["I"][0]:
+        out.append("repetition pace is not faster than interval pace")
     race_day, before = TODAY + timedelta(days=u["race_in"]), False
     for w in p["weeks"]:
         total = runs = 0
@@ -161,6 +163,10 @@ def check_plan(u: dict, p: dict) -> list:
             if 0 < since <= u["race_km"] / 3 and d["type"] not in ("easy", "rest", "strength"):
                 out.append(f"{d['date']}: {d['type']} while recovering from the race")
             before = hard
+        longest = max((d["km"] for d in w["days"] if d["type"] == "long"), default=0)
+        easy = max((d["km"] for d in w["days"] if d["type"] in ("easy", "E+strides")), default=0)
+        if longest and easy > max(longest, 6):
+            out.append(f"{w['monday']}: easy run {easy} km is longer than the long run {longest} km")
         if total > max(w["target"] * 1.2 + 3, runs * MIN_RUN_KM):
             out.append(f"{w['monday']}: days add up to {total:.0f} km, target {w['target']}")
     if p["weeks"][-1]["phase"] != "taper":
