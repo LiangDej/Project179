@@ -18,6 +18,7 @@ from i18n import tr
 
 from coach_gate import pain_now, week_state
 from coach_rules import RULES
+from fitness_check import message as fitness_message, verdict
 from config import ATHLETE, TRAINING_PHASES, VDOT_PACES
 from jd_rules import LONG_MAX_MIN, long_run_cap
 from race_predictor import fm_goal_requirements, fmt_time
@@ -83,7 +84,7 @@ def plan_vs_actual(today: date, weeks: int = 4) -> list[dict]:
 
 
 def endurance_facts(today: date, km: float, days_left: int) -> dict | None:
-    """What a VDOT time takes for granted from the half marathon up: long runs."""
+    """What a VDOT time takes for granted from 10 km up: long runs."""
     if km < RULES["scoreboard"]["endurance_from_km"]:
         return None
     days = RULES["scoreboard"]["window_days"]
@@ -93,7 +94,7 @@ def endurance_facts(today: date, km: float, days_left: int) -> dict | None:
     minutes = max([LONG_MAX_MIN, *(p.get("long_max_min") or 0 for p in TRAINING_PHASES)])
     need = min(km * RULES["scoreboard"]["long_run_share"], int(long_run_cap(None, VDOT_PACES["E"], max_min=minutes)[0]))
     return {"days": days, "longest_km": round(longest, 1), "week_km": round(sum(d for _, d in runs) / days * 7, 1),
-            "need_km": round(need, 1), "short": longest < need, "urgent": longest < need and days_left <= days}
+            "need_km": round(need, 1), "short": longest < need, "info": km >= RULES["scoreboard"]["endurance_info_from_km"], "urgent": longest < need and days_left <= days}
 
 
 def build(key: str, today: date | None = None) -> dict:
@@ -101,6 +102,7 @@ def build(key: str, today: date | None = None) -> dict:
     return {"race": race["name"], "date": race["date"],
             "days_left": (date.fromisoformat(race["date"]) - today).days, "vdot": ATHLETE["vdot"],
             "endurance": endurance_facts(today, race["dist_km"], (date.fromisoformat(race["date"]) - today).days),
+            "fitness": verdict(today),
             "goals": goal_rows(race, (date.fromisoformat(race["date"]) - today).days), "checkpoints": checkpoint_rows(race, today),
             "weeks": plan_vs_actual(today), "load": week_state(today), "pain": pain_now(today)}
 
@@ -113,7 +115,7 @@ def show(b: dict) -> None:
                f"ผ่านไปแล้ว {-b['days_left']} วัน — ใส่งานถัดไปใน races.json"))
     print(f"\n🏁 {b['race']} — {b['date']} ({when}) | VDOT {b['vdot']}")
     print(tr("\n🎯 Goals", "\n🎯 เป้า"))
-    risky = (b["endurance"] or {}).get("urgent")
+    risky = (b["endurance"] or {}).get("urgent") or b["fitness"]
     for g in b["goals"]:
         icon = "⏳" if not g["met"] else "⚠️" if risky else "✅"      # fast enough, but the long runs are missing
         extra = (tr(f" or endurance factor ≤ {g['factor_needed']} (now {g['factor_now']})",
@@ -126,8 +128,10 @@ def show(b: dict) -> None:
                      f"Aim for {g['now']} now and keep {g['goal']} as a long-term goal",
                      f"      🚩 งานนี้ยังไปไม่ถึง: ห่าง {g['gap']:g} แต้ม VDOT ปกติขึ้นราว 1 แต้มทุก 4-6 สัปดาห์ "
                      f"งานนี้ตั้งไว้ที่ {g['now']} แล้วเก็บ {g['goal']} เป็นเป้าระยะยาว"))
+    if b["fitness"]:
+        print(f"   {fitness_message(b['fitness'])}")
     e = b["endurance"]
-    if e:
+    if e and (e["urgent"] or e["info"]):
         print(tr(f"   ℹ️  The time comes from VDOT and assumes the long runs are done. Last {e['days']} days: "
                  f"longest {e['longest_km']:g} km, average {e['week_km']:g} km/week",
                  f"   ℹ️  เวลานี้มาจาก VDOT และถือว่าซ้อมยาวครบแล้ว {e['days']} วันล่าสุด: "

@@ -20,6 +20,7 @@ from i18n import tr
 from coach_rules import RULES
 
 _R = RULES["readiness"]              # cut-offs live in coach_rules.json
+_AFTER = RULES["after_race"]
 RHR_WARN_DELTA = _R["rhr_warn_delta"]    # bpm above baseline → no quality/long today
 RHR_HIGH_DELTA = _R["rhr_high_delta"]    # bpm above baseline → easy/short only (illness/overreach)
 BB_REST = _R["bb_rest"]
@@ -116,7 +117,7 @@ def active_taper(on_date: date, races: list[dict] | None = None):
 
 def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
                      rhr=None, rhr_baseline=None, no_quality=None, planning=False,
-                     recovery=None, day_km=None, room_km=None):
+                     recovery=None, day_km=None, room_km=None, back=None):
     """Evaluate EVERY readiness rule and return the STRICTEST outcome.
 
     REST beats MODIFY beats CAUTION beats GO; among MODIFYs the smallest
@@ -129,6 +130,8 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
     recovery   : post_race_recovery() tuple → quality/long become easy.
     day_km, room_km : km planned today and km left under the weekly ACWR cap
                  (coach_gate.week_state) → today is shortened or becomes rest.
+
+    back : coach_gate.break_state() → after a week or more off, hard days wait.
 
     Returns dict: decision, reason, cap_km (None = no cap), others [str].
     """
@@ -173,6 +176,13 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
                       tr(f"🟡 Race recovery {recovery[0]}, day {recovery[1]}/{recovery[2]} (JD: 1 easy day per {JD_RECOVERY_KM_PER_DAY:g} km raced)",
                          f"🟡 ฟื้นหลังแข่ง {recovery[0]} วันที่ {recovery[1]}/{recovery[2]} "
                       f"(JD: easy 1 วันต่อ {JD_RECOVERY_KM_PER_DAY:g} km ที่แข่ง)")))
+    if recovery and recovery[2] >= _AFTER["long_race_days"] and recovery[1] <= _AFTER["rest_days"]:
+        votes.append(("REST", 0, tr(f"🔴 Day {recovery[1]} after {recovery[0]} — no running yet; a walk is fine",
+                                    f"🔴 วันที่ {recovery[1]} หลัง {recovery[0]} — ยังไม่วิ่ง เดินได้")))
+    if back and is_hard:
+        votes.append(("MODIFY", EASY_CAP_KM,
+                      tr(f"🟡 Back after {back['missed']} days without running — easy only for the first {back['need']} days (day {back['since'] + 1})",
+                         f"🟡 กลับมาหลังไม่ได้วิ่ง {back['missed']} วัน — easy อย่างเดียว {back['need']} วันแรก (วันที่ {back['since'] + 1})")))
     if no_quality and is_q:
         votes.append(("MODIFY", EASY_CAP_KM, tr(f"🟡 Taper T-{taper_days} — late taper: Quality → Easy",
                                                 f"🟡 Taper T-{taper_days} — ช่วงท้าย taper: Quality → Easy")))
@@ -183,7 +193,14 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
         votes.append(("MODIFY", EASY_CAP_KM if pain == "mild" else _R["moderate_cap_km"],
                       tr(f"🟡 Injury symptoms ({pain}) — reduced to an Easy Run only",
                          f"🟡 มีอาการบาดเจ็บ ({pain}) — ลดระดับเป็น Easy Run เท่านั้น")))
+    if pain == "moderate" and not is_hard:
+        votes.append(("MODIFY", _R["moderate_cap_km"], tr("🟡 Injury symptoms (moderate) — short easy run only",
+                                                          "🟡 มีอาการบาดเจ็บ (moderate) — easy สั้นเท่านั้น")))
     if not planning:
+        low_bb = bb is not None and bb < BB_QUALITY_OK
+        if hrv == "unbalanced" and rhr_d is not None and (rhr_d >= RHR_HIGH_DELTA or rhr_d >= RHR_WARN_DELTA and low_bb):
+            votes.append(("REST", 0, tr(f"🔴 Resting HR +{rhr_d:g} and HRV below the normal range together — you may be ill: rest today",
+                                        f"🔴 RHR +{rhr_d:g} และ HRV ต่ำกว่าช่วงปกติพร้อมกัน — อาจป่วย: พักวันนี้")))
         if room_km is not None and day_km and day_km > room_km:
             if room_km < MIN_RUN_KM:
                 votes.append(("REST", 0, tr("🔴 This week's distance has reached the ACWR cap — no running",

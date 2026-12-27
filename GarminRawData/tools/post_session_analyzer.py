@@ -18,7 +18,7 @@ import sys
 import json
 import argparse
 from pathlib import Path
-from datetime import datetime
+from datetime import date, datetime
 from i18n import tr
 from units import speed_kmh
 from dotenv import load_dotenv
@@ -35,6 +35,7 @@ from config import ATHLETE, HR_ZONES, BASELINES, ZONE_PCT  # noqa: E402
 from coach_rules import RULES  # noqa: E402
 from form_analysis import detect_strides, hr_outside  # noqa: E402
 from run_notes import note_for  # noqa: E402
+import fitness_check  # noqa: E402
 
 ZONE_LABELS = ["Z1(Easy)", "Z2(M)", "Z3(T)", "Z4(I)", "Z5(R)"]
 ZONES = HR_ZONES  # alias for compatibility
@@ -201,6 +202,25 @@ def classify_session(avg_hr, avg_pace_min_km, rhr=None, mhr=None):
         return "Repetition (R)"
 
 
+def is_easy_too_hard(laps: list, avg_hr: float, pace_min_km: float, is_treadmill: bool) -> bool:
+    """A steady run a few beats over the E ceiling is an easy run done too hard (v2.4).
+    Before, 147 bpm under a 145 ceiling became "Marathon Pace", a quality session graded S.
+    A watch reads belt speed low, so on a treadmill only heart rate counts."""
+    rule, ceiling = RULES["session"], ZONES[0][2]
+    rows = [(l.get("averageHR") or avg_hr, l["duration"], l["duration"] / l["distance"] * 1000)
+            for l in laps if (l.get("distance") or 0) > 50 and l.get("duration")]
+    rows = rows or [(avg_hr, float("inf"), pace_min_km * 60)]
+    hard = sum(sec for hr, sec, pace in rows if hr > ceiling + rule["easy_margin_bpm"]
+               and (is_treadmill or _classify_speed(3600 / pace) != "E"))
+    return hard < rule["hard_min"] * 60
+
+
+def _is_race_day(data: dict) -> bool:
+    from readiness import active_races
+    day = str(((data.get("_activitySummary") or {}).get("summaryDTO") or {}).get("startTimeLocal") or "")[:10]
+    return any(str(r["date"]) == day for r in active_races(active_only=False))
+
+
 def calculate_decoupling(metrics, hr_idx, dist_idx, speed_idx):
     valid = [p for p in metrics if get_val(p, hr_idx) and get_val(p, speed_idx) and get_val(p, speed_idx) > 1.0]
     if len(valid) < 200:
@@ -339,6 +359,7 @@ def analyze(data):
     # the truer intensity signal.
     session_type = classify_session(avg_hr, pace)
     form_scope = "whole_session"
+    work = None
     _splits_for_type = data.get("_activitySplits")
     if _splits_for_type:
         _lap_data = analyze_laps(_splits_for_type, is_treadmill)
@@ -349,6 +370,12 @@ def analyze(data):
             _rep_speed_kmh = 60.0 / _rep_pace if _rep_pace > 0 else 0
             if _rep_speed_kmh > 0:
                 session_type = _zone_to_type[_classify_speed(_rep_speed_kmh)]
+            _rep_hr = sum(rp["avg_hr"] * rp["duration_s"] for rp in _reps) / _tot_t
+            _rep_min = _tot_t / len(_reps) / 60
+            if is_treadmill and session_type == "Easy Run" and _rep_min >= RULES["fitness_check"]["min_rep_min"]:
+                session_type = classify_session(_rep_hr, _rep_pace)   # the watch reads the belt 4-10% slow; the heart does not
+            if not is_treadmill:
+                work = {"pace_s": round(_rep_pace * 60), "hr": round(_rep_hr), "rep_min": round(_rep_min, 1)}
 
             # Same dilution problem as HR/pace classification above, but for
             # form metrics: WU/CD/recovery jogs sit inside the plain speed>1.5
@@ -364,6 +391,9 @@ def analyze(data):
             avg_cad, avg_pow, avg_gct = round(avg_cad), round(avg_pow), round(avg_gct)
             avg_vr, avg_stride = round(avg_vr, 1), round(avg_stride, 2)
             form_scope = "work_reps"
+    if (form_scope == "whole_session" and session_type == "Marathon Pace" and not _is_race_day(data)
+            and is_easy_too_hard((_splits_for_type or {}).get("lapDTOs") or [], avg_hr, pace, is_treadmill)):
+        session_type = "Easy Run"
     if _tag_match:
         session_type = _zone_to_type[_tag_match.group(1)]
 
@@ -411,6 +441,7 @@ def analyze(data):
     return {
         "session_type": session_type,
         "form_scope": form_scope,
+        "work": work,
         "strides": strides,
         "easy_zone_pct": _zone_pct(easy_hrs) if easy_hrs else None,
         "easy_avg_hr": int(sum(easy_hrs) / len(easy_hrs)) if easy_hrs else None,
@@ -506,6 +537,9 @@ def grade_session(r):
     cad = r["cadence"] or 0
     vr  = r["vr"] or 0
     B = BASELINES
+    if fitness_check.too_fast(r.get("work_vdot")):
+        return tr(f"C ⚠️ — Heart at threshold or above, but the pace was that of VDOT {r['work_vdot']:g}, not {ATHLETE['vdot']:g}",
+                  f"C ⚠️ — หัวใจถึง threshold หรือเกิน แต่ pace เทียบได้ VDOT {r['work_vdot']:g} ไม่ใช่ {ATHLETE['vdot']:g}")
     if dc < B["decoupling_good"] and cad >= B["grade_cadence_s"] and (vr == 0 or vr <= B["vr_good"]):
         return "S 🏆"
     elif dc < DC_GRADE_A and cad >= B["grade_cadence_a"] and (vr == 0 or vr <= B["vr_warn"]):
@@ -1222,6 +1256,7 @@ def log_session(act_id, date_str, r):
         "bb_start":     r.get("bb_start"),
         "bb_end":       r.get("bb_end"),
         "grade":        grade,
+        "work_vdot":    r.get("work_vdot"),
         "logged_at":    datetime.now().isoformat(timespec="seconds"),
     }
 
@@ -1320,6 +1355,9 @@ def _run(args):
     if args.belt_kmh is None and r.get("is_treadmill"):
         args.belt_kmh = note_for(report_date).get("belt_kmh")     # said once, kept
     r["_rep_speeds_override"] = rep_speeds
+    if r.get("work"):
+        w = r["work"]
+        r["work_vdot"] = fitness_check.implied_vdot(w["pace_s"], w["hr"], w["rep_min"], date.fromisoformat(report_date))
     r["belt_kmh"] = args.belt_kmh
     # v1.8.6: the BB day array is often 5–6 points/day, so the ±20 min match
     # in get_bb_drain finds nothing and the report said N/A on almost every

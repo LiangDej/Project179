@@ -28,6 +28,7 @@ from readiness import (readiness_assess, readiness_decision,  # noqa: E402,F401
                        RHR_WARN_DELTA, RHR_HIGH_DELTA, active_races, active_taper)
 from garmin_client import get_client, get_health_cached    # noqa: E402
 from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
+from fitness_check import message as fitness_message, verdict  # noqa: E402
 from hrv_trend import readiness_hrv, night_hrv_state, rhr_baseline  # noqa: E402
 
 RACE_DATES = active_races()
@@ -341,6 +342,7 @@ def main():
     _s = prescribe_day(today, _wi, bb, readiness_hrv(health), args.pain, rhr, _rb, live=True,
                        room_km=_week["room_km"])
     decision = _s["decision"]
+    _fit = verdict(today)
     print(f"\n{SEP}")
     print(f"🎯 TODAY'S PLAN{taper_tag}")
     if LTHR_ESTIMATED:
@@ -354,6 +356,8 @@ def main():
         print(f"   {_s['reason']}")
     for _o in _s.get("others", []):
         print(tr(f"   ↳ also: {_o}", f"   ↳ ร่วมด้วย: {_o}"))
+    if _fit:
+        print(f"   {fitness_message(_fit)}")
     if _s.get("taper_note"):
         print(f"   {_s['taper_note']}")
     if _wi.get("phase_info"):

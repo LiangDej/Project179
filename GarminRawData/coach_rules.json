@@ -12,7 +12,29 @@
     "_help": "0-10 score from run_notes. First matching min wins. clear_zero_days = days in a row at 0 before the injury state clears by itself.",
     "levels": [{"min": 3, "level": "stop"}, {"min": 1, "level": "mild"}, {"min": 0, "level": "none"}],
     "valid_days": 7,
-    "clear_zero_days": 3
+    "clear_zero_days": 3,
+    "_not_settling_help": "Mild pain noted on this many days inside the window is not settling: it counts as moderate (every run is cut to moderate_cap_km). With easy_first_days or more, hard days stay easy even after the first pain-free days.",
+    "not_settling": {"window_days": 21, "min_days": 8, "easy_first_days": 5}
+  },
+  "break": {
+    "_help": "After min_days without a run, hard days and the long run wait for as many days as were missed, at most max_easy_days (Daniels: come back easy for as long as you were away).",
+    "min_days": 7,
+    "max_easy_days": 14
+  },
+  "after_race": {
+    "_help": "Used when training_plan.json has ended. Weekly km = share of the average week in the weeks_before the race: recovery_share while recovering, hold_share after that. After a race that needs long_race_days or more to recover, the first rest_days are off.",
+    "weeks_before": 8,
+    "recovery_share": 0.5,
+    "hold_share": 0.8,
+    "long_race_days": 10,
+    "rest_days": 3
+  },
+  "fitness_check": {
+    "_help": "Reps of min_rep_min or longer with the heart at threshold or above, but slower than T pace: VDOT is min_gap or more too high. min_sessions in a row inside window_days before anything is said. A 30-min test or a race settles it.",
+    "min_rep_min": 4,
+    "min_gap": 2,
+    "min_sessions": 3,
+    "window_days": 42
   },
   "readiness": {
     "rhr_warn_delta": 5,
@@ -50,9 +72,9 @@
     "_help": "One unbroken outdoor effort at or above LTHR is a performance, not an interval session.",
     "min_minutes": 12
   },
-  "session": {"_help": "Easy effort at or above long_km is a long run.", "long_km": 14},
+  "session": {"_help": "Easy effort at or above long_km is a long run. A steady run whose heart rate is only just over the E ceiling is an easy run done too hard, not a quality session, unless hard_min minutes were both easy_margin_bpm over the ceiling and faster than E pace.", "long_km": 14, "easy_margin_bpm": 5, "hard_min": 10},
   "efficiency": {"_help": "Trend = median of the last N long runs vs the ones before.", "recent": 3, "min_change_pct": 10},
-  "scoreboard": {"_help": "A long run / week counts for a checkpoint only inside this many days before it. From endurance_from_km up, a longest run under long_run_share of the race is flagged. A goal further away than 1 + days left / days_per_vdot VDOT points is called out of reach.", "window_days": 42, "days_per_vdot": 28, "endurance_from_km": 21, "long_run_share": 0.6},
+  "scoreboard": {"_help": "A long run / week counts for a checkpoint only inside this many days before it. From endurance_from_km up, a longest run under long_run_share of the race is flagged. A goal further away than 1 + days left / days_per_vdot VDOT points is called out of reach.", "window_days": 42, "days_per_vdot": 28, "endurance_from_km": 10, "endurance_info_from_km": 21, "long_run_share": 0.6},
   "plan_builder": {
     "_help": "Used by scripts/make_plan.py. Volume grows by 'growth' a week from what the runner does now, up to peak_ratio times that (or 'enough_km' for the distance, whichever is lower); with more than peak_ratio_long.from_weeks there is time for more. High-mileage runners go past long_km, up to long_week_share of the week. Every 4th week of a phase is lighter. taper = share of the peak week. long_km = longest run worth doing for the distance; long_share = most of a marathon week in one run. These are coaching rules of thumb, not research constants.",
     "growth": 1.07,

@@ -178,6 +178,19 @@ def _build_phase_km(base_start_km: float, target_peak_km: int) -> dict:
     }
 
 
+def after_race_km(race: dict, monday: date) -> int:
+    """Weekly km once the plan has ended: a share of what the runner did before the race."""
+    from math import ceil
+    from readiness import JD_RECOVERY_KM_PER_DAY
+    from volume_history import run_km_by_week
+    rule, weeks = RULES["after_race"], run_km_by_week()
+    race_monday = race["date"] - timedelta(days=race["date"].weekday())
+    before = [weeks.get(race_monday - timedelta(weeks=k), 0.0) for k in range(1, rule["weeks_before"] + 1)]
+    recovering = monday <= race["date"] + timedelta(days=ceil((race.get("dist_km") or 0) / JD_RECOVERY_KM_PER_DAY))
+    share = rule["recovery_share"] if recovering else rule["hold_share"]
+    return max(SMALL_WEEK_MIN_KM * 3, round(sum(before) / len(before) * share))
+
+
 def _taper_km(weeks_to_race: int, peak_km: int) -> int:
     """Taper-week volume as a % of peak_km (generic taper curve, not a fixed table)."""
     pct = TAPER_PCT.get(weeks_to_race, TAPER_PCT[4])
@@ -610,7 +623,11 @@ def week_plan(monday: date = None, race_key: str | None = None,
     phase_name = phase_info["phase"] if phase_info else get_phase_for_week(weeks_to_race, total_weeks)
 
     load_capped = None
-    if phase_info and phase_info.get("weekly_km"):
+    plan_over = phase_info is None and race_date < monday
+    if plan_over:                # v2.4: the taper curve ends at 0 km, so every day after the race said "no training at all"
+        phase_name, is_deload, vol_src = "recovery", False, "after_race"
+        km_target = after_race_km({**race, "date": race_date}, monday)
+    elif phase_info and phase_info.get("weekly_km"):
         km_target, is_deload = _phase_week_km(phase_info, monday)
         km_target, load_capped = _acwr_capped(phase_info, monday, km_target)
         vol_src = "plan"
@@ -633,6 +650,8 @@ def week_plan(monday: date = None, race_key: str | None = None,
     # Long run: phase progression, then the JD cap (≤25–30 % of the week and
     # ≤150 min) outside taper; inside taper the taper profile caps it.
     presc     = render_prescription(phase_name, weekly_km=km_target)
+    if plan_over:
+        presc = {**presc, "quality_max": 0, "long_km": int(long_run_cap(km_target, VDOT_PACES["E"], run_days=run_days())[0]), "long_spec": {}}
     q_max     = presc.get("quality_max", 1)
     long_plan = progressive_long_km(phase_info, monday) if phase_info else presc.get("long_km", 16)
     override  = _long_override(phase_info, monday)
@@ -666,6 +685,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
         "load_capped":  load_capped,
         "is_deload":    is_deload,
         "phase":        phase_name,
+        "plan_over":    plan_over,
         "days_to_race": days_to_race,
         "weeks_to_race": weeks_to_race,
         "race_name":    race["name"],

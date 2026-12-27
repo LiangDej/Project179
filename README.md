@@ -83,7 +83,8 @@ flowchart TD
 - **One decision path.** Pain, weekly load, recovery and taper all vote. The strictest rule wins.
 - **Settings are data.** Your fitness, races and plan live in JSON files. Paces and zones are calculated from them.
 - **Tested on runners who are not me.** Every change runs against 100 made-up runners, from 3 runs a week to 100 km, 5K to
-  marathon, sick, injured or with missing data. None may get two hard days in a row or a run on a painful day.
+  marathon, sick, injured or with missing data. None may get two hard days in a row or a hard day while sore.
+  Eight more use the coach every day for two months: they skip runs, overdo it, catch the flu and go on holiday.
 - **Rules are in one file:** [`coach_rules.json`](GarminRawData/coach_rules.json).
 
 More: [ARCHITECTURE.md](ARCHITECTURE.md) · [Tool reference](docs/tools.md) · [How plans are built](GarminRawData/TRAINING_PLAN_METHODOLOGY.md)

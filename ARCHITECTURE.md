@@ -78,13 +78,14 @@ Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.p
 | **Trends** | `daily_brief.py` · `training_load.py` · `volume_history.py` · `weekly_load_report.py` · `form_tracker.py` · `injury_risk_detector.py` · `hrv_trend.py` · `sleep_correlator.py` · `heat_acclimation.py` · `season_summary.py` |
 | **Race** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
 | **Data** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
-| **Formulas** | `vdot_math.py` · `treadmill_pace_model.py` · `climate.py` |
+| **Formulas** | `vdot_math.py` · `fitness_check.py` · `treadmill_pace_model.py` · `climate.py` |
 | **Helpers** | `i18n.py` (English/Thai output) · `units.py` (miles and °F) · `get_python.sh` · `check_before_push.sh` |
 
 **Outside `tools/`:** `fetch_incremental.py` and `fetch_wellness.py` are the sync steps that `coach.py` calls.
 `fetch_partner_wellness.py` reads a second account and keeps it separate. `scripts/demo.py` runs the coach on made-up
 data, `scripts/doctor.py` checks a setup, `scripts/set_home.py` stores the weather of your city and `scripts/make_plan.py`
-builds the season plan. `tests/simulate_runners.py` checks the coach against 100 made-up runners.
+builds the season plan. `tests/simulate_runners.py` checks one morning of 100 made-up runners;
+`tests/simulate_season.py` lets eight people use the coach every day until after their race.
 
 ## 6. Where to make a change
 

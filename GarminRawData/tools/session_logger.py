@@ -131,7 +131,7 @@ MASTER_TYPE = {             # analyzer display type → master type
     "Easy Run":       "easy",
 }
 ANALYSIS_KEYS = ("session_type", "pace", "avg_hr", "max_hr", "cadence", "power", "gct",
-                 "vr", "stride", "decoupling", "zone_pct", "grade", "logged_at",
+                 "vr", "stride", "decoupling", "zone_pct", "grade", "work_vdot", "logged_at",
                  "total_km_actual", "quality_pct", "pace_source", "pace_gps_orig")
 
 
@@ -245,6 +245,7 @@ def load_quality_log() -> list[dict]:
         if rec.get("bb_source"):
             row["bb_source"] = rec["bb_source"]
         row["grade"] = a.get("grade")
+        row["work_vdot"] = a.get("work_vdot")
         row["logged_at"] = a.get("logged_at")
         for k in ("quality_hr_avg", "stamina_drain_pct", "treadmill_phases", "total_km"):
             if rec.get(k) is not None:

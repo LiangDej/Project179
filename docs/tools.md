@@ -267,6 +267,7 @@ No need to memorize these — the agent explains them every time it uses them. J
 | `activity_loader.py` | Load activities from file history + live overlay |
 | `race_registry.py` | Read races.json → single source of truth for all tools |
 | `coach_rules.json` + `coach_gate.py` | Every decision threshold + this week's pain/load state (one place) |
+| `fitness_check.py` | Notices when VDOT is too high for what you run now (never changes it) |
 | `race_scoreboard.py` | Race goals, checkpoints, plan vs actual |
 | `run_notes.py` | Daily pain score / belt speed / gels (gitignored) |
 | `vdot_math.py` | Jack Daniels VDOT formulas — imported by every tool |

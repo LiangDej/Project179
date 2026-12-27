@@ -67,6 +67,11 @@ def predict_race_time(vdot: float, distance_m: float) -> float:
     return round((lo + hi) / 2, 2)
 
 
+def oxygen_cost(speed_m_min: float) -> float:
+    """ml O2/kg/min to run at this speed (Daniels & Gilbert 1979)."""
+    return -4.60 + 0.182258 * speed_m_min + 0.000104 * speed_m_min ** 2
+
+
 def vdot_to_pace_sec(vdot: float, pct_vo2max: float) -> float:
     """
     Convert VDOT + %VO2max intensity → pace in sec/km.

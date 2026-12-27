@@ -52,7 +52,7 @@ for k in range(45):
         break
     days = [sp.prescribe_day(first + timedelta(days=i), w) for i in range(7)]
     weeks.append({"monday": str(first), "target": w["km_target"], "phase": w["phase"], "days": [
-        {"date": s["date"], "race": s["type"] == "race", "type": (s.get("spec") or {}).get("type") or s["type"],
+        {"date": s["date"], "race": s["type"] == "race", "type": "rest" if s["decision"] == "REST" else (s.get("spec") or {}).get("type") or s["type"],
          "km": (s.get("spec") or {}).get("km") or 0, "quality_km": s.get("quality_km") or 0} for s in days]})
 print(json.dumps({"zones": list(HR_ZONE_BOUNDS.values()), "paces": VDOT_PACES, "warnings": ZONE_WARNINGS, "weeks": weeks}))
 '''

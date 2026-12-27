@@ -68,6 +68,23 @@ jobs:
           path: /tmp/p179-test-*.log
           if-no-files-found: ignore
 
+  # Eight made-up people use the coach every day until after their race
+  season:
+    name: "Weeks of real use"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet -r requirements.txt
+      - run: python GarminRawData/tests/simulate_season.py --diary diary
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diaries
+          path: diary
+
   # What a new user does first: oldest supported Python, a Mac, Windows
   quick-start:
     name: "Quick start (${{ matrix.os }}, Python ${{ matrix.python }})"

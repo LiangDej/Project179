@@ -41,9 +41,11 @@ do not sugar-coat, and admit mistakes at once.
 ## Readiness (in code: `readiness.py`, used by daily_brief and session_prescriber)
 Every rule votes and **the strictest wins**: REST > MODIFY (smallest distance cap) > CAUTION > GO.
 Signals: Body Battery (morning peak); **last night's HRV against the normal range** (the 7-day status is only a trend; no value = CAUTION);
-**RHR against the 28-day median** (+5 no quality or long run, +8 easy ≤40 min or rest); pain. Strength days can be cut to mobility too.
+**RHR against the 28-day median** (+5 no quality or long run, +8 easy ≤40 min or rest); pain (sore on 8 of 21 days = 5 km at most); the first days back after a week or more off (easy only).
+High RHR + low HRV + low Body Battery together = rest. Strength days can be cut to mobility too.
 **Taper (Bosquet 2007):** less volume, same intensity. An A race keeps a short T until day −5, then easy only from day −4; B/C follow their tier.
 **JD recovery after a race:** 1 easy day per 3 km raced (`recovery: false` in races.json = run as training, e.g. pacing).
+**VDOT too high (`fitness_check.py`):** a 🚩 line after three hard sessions at threshold heart rate but slower than T pace. Suggest a 30-min test; never lower VDOT yourself.
 Today's BB/HRV/RHR affect **today only**. Later days use pain, taper and recovery.
 → Read `TODAY'S PLAN` and the `↳` lines, then explain. If they conflict with an agreed plan, take the stricter one and say why.
 Add what the tools cannot see: sleep quality, low overnight SpO2, how the runner feels, their schedule.

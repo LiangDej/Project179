@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), newest first. Every ver
 
 ## [2.4] — 2026-12-27
 
-Why: the coach had only ever been used by one runner. Running it as hundreds of made-up ones, from beginner to 100 km a week, showed where it still assumed that runner.
+Why: the coach had only ever been used by one runner. Running it as hundreds of made-up ones, from beginner to 100 km a week, showed where it still assumed that runner. Letting eight of them use it every day for two months showed what a single morning never does.
 
 ### Fixed
 - **Two hard days could land next to each other** with some choices of rest days. Hard sessions and the long run now always have a day between them.
@@ -21,6 +21,14 @@ Why: the coach had only ever been used by one runner. Running it as hundreds of 
 - Repetition pace was slower than interval pace below VDOT 21.
 - The sleep report compared race days with easy days. It now compares easy runs only, by distance per heartbeat, and says "no clear link" when the data cannot tell.
 - The morning brief showed falling fitness as `↓+0.8`. It now shows `↓-0.8`.
+- **An easy run 2 bpm over the limit was logged as a quality session and graded S.** It is now an easy run, done too hard.
+- **Paces from an old personal best were never questioned.** A runner could miss every threshold pace for nine weeks, with the heart near maximum, and get grade S each time. Such a session now gets a C, and after three in a row the brief and `coach.py race` say that VDOT looks too high and ask for a test.
+- **After the race every day said "no training at all", for ever.** There is now easy running at a lower volume, with a note on how to plan the next race. The first three days after a marathon stay off.
+- The first run after a two-week holiday could be an interval session. After a week or more off, running is easy for as many days as were missed (14 at most).
+- High resting heart rate, low HRV and low Body Battery together still gave a short run. Together they now mean rest.
+- Mild pain on 8 of the last 21 days still allowed easy runs of 12 km. Runs are now 5 km at most, with advice to have it looked at, and hard days do not return on the first pain-free days.
+- Threshold sessions on a treadmill could be called easy, because the watch reads the belt too slow. The heart rate of the reps now decides.
+- A first 10K whose longest planned run is under 6 km gets the same warning as longer races.
 - `coach.py post` without a Garmin login shows the reason instead of a traceback. Miles no longer change option names in help text.
 
 ### Added
@@ -28,12 +36,13 @@ Why: the coach had only ever been used by one runner. Running it as hundreds of 
 - `"long_run_day"` in `athlete.json`, for runners who do not go long on Sunday.
 - `demo.py --bad-night`: the same made-up runner after a bad night. The long run becomes rest.
 - `simulate_runners.py`: 100 made-up runners with different bodies, weeks, races and habits, checked against safety rules.
+- `simulate_season.py`: eight people live with the coach from sign-up to 12 days after their race, through a pretend Garmin. They skip runs, overdo it, fall ill, go on holiday and type wrong values.
 - `doctor.py` checks that heart rates make sense and that the plan reaches your race.
 - `coach.py race` shows your longest run and weekly average next to the predicted time, and warns close to the race when the long runs are missing.
 
 ### Prevention
 - `tools/tests/skill_test_cases.md` is now a short English checklist for how an AI agent should behave with the tools.
-- CI runs the simulation. Use `--seed N` for runners the code has never seen. Predicted times and threshold pace are tested against published values.
+- CI runs both simulations. Use `--seed N` for runners the code has never seen. Predicted times and threshold pace are tested against published values.
 
 ## [2.3] — 2026-12-27
 

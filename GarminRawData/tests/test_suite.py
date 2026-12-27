@@ -655,8 +655,8 @@ def plausibility_tests():
     check("plausibility: readiness GO at baseline RHR + good BB/HRV", d3 == "GO")
     check("plausibility: easy day still GO at RHR +5", d4 == "GO")
     # Strictest-rule-wins (2026-11-17: mild pain masked RHR +11 / HRV unbalanced)
-    ra = db.readiness_assess(48, "unbalanced", "quality1", pain="mild", rhr=rb + 11, rhr_baseline=rb)
-    check("readiness: strictest rule wins (pain + RHR+11 + HRV → cap ≤6 km)",
+    ra = db.readiness_assess(48, "balanced", "quality1", pain="mild", rhr=rb + 11, rhr_baseline=rb)
+    check("readiness: strictest rule wins (pain + RHR+11 + medium BB → cap ≤6 km)",
           ra["decision"] == "MODIFY" and ra["cap_km"] == 6, str(ra))
     check("readiness: other triggered reasons are kept", len(ra["others"]) >= 2, str(ra["others"]))
     ra2 = db.readiness_assess(25, "unbalanced", "easy", pain="mild", rhr=rb + 11, rhr_baseline=rb)
@@ -1536,6 +1536,69 @@ def v23_tests():
         check(f"v2.3 demo {route} in miles has no stray metric value", r.returncode == 0 and not left, str(left[:3]) + r.stderr[-200:])
 
 
+def _v24_weeks_of_use():
+    """Found by simulate_season.py: mistakes that only show when somebody uses the coach for weeks."""
+    import coach_gate as cg, config, fitness_check as fc, post_session_analyzer as psa, readiness, training_planner as tp
+    from datetime import date, timedelta
+    ceiling, e, m = config.HR_ZONE_BOUNDS["Z1_E"][1], sum(config.VDOT_PACES["E"]) / 2, sum(config.VDOT_PACES["M"]) / 2
+    laps = lambda n, pace, hr: [{"distance": 1000, "duration": pace, "averageHR": hr}] * n
+    easy = lambda rows, tm=False: psa.is_easy_too_hard(rows, 0, 0, tm)
+    check("v2.4 2 bpm over the easy ceiling is an easy run done too hard, not a quality session", easy(laps(8, e, ceiling + 2)))
+    check("v2.4 easy pace on a hot day stays an easy run", easy(laps(8, e, ceiling + 12)))
+    check("v2.4 a long run with a marathon-pace finish is still quality", not easy(laps(12, e, ceiling - 5) + laps(5, m, ceiling + 12)))
+    check("v2.4 on a treadmill the heart decides, not the watch's pace", not easy(laps(8, e, ceiling + 12), True))
+
+    a, today = config.ATHLETE, date(2027, 2, 1)
+    t_pace = config.VDOT_PACES["T"][1]
+    fits, slow = fc.implied_vdot(t_pace, a["lthr"], 8, date(2027, 1, 5)), fc.implied_vdot(t_pace * 1.12, a["lthr"] + 3, 8, date(2027, 1, 5))
+    check("v2.4 T pace at threshold heart rate confirms the VDOT", not fc.too_fast(fits) and abs(fits - a["vdot"]) < 3.5, str(fits))
+    check("v2.4 12% slower at the same effort says VDOT is too high", fc.too_fast(slow), str(slow))
+    check("v2.4 a calm heart or a short rep proves nothing", fc.implied_vdot(400, a["lthr"] - 5, 8, today) is None
+          and fc.implied_vdot(400, a["lthr"] + 5, 2, today) is None)
+    rows = [{"date": (today - timedelta(days=7 * i)).isoformat(), "work_vdot": a["vdot"] - 4} for i in range(3)]
+    saved = a.get("vdot_calibration_date")
+    try:
+        a["vdot_calibration_date"] = "YYYY-MM-DD"                 # the template text sorts after every real date
+        check("v2.4 three slow sessions raise the flag, two do not", fc.verdict(today, rows) and not fc.verdict(today, rows[:2]))
+        check("v2.4 one good session clears it", not fc.verdict(today, [{**rows[0], "work_vdot": a["vdot"]}] + rows[1:]))
+        a["vdot_calibration_date"] = (today - timedelta(days=1)).isoformat()
+        check("v2.4 sessions before the last test do not count", not fc.verdict(today, rows))
+    finally:
+        a["vdot_calibration_date"] = saved
+    run = dict(decoupling=1, cadence=200, vr=1, work_vdot=a["vdot"] - 4)
+    check("v2.4 no top grade for a session that missed its pace by far", psa.grade_session(run)[0] == "C"
+          and psa.grade_session({**run, "work_vdot": None})[0] == "S")
+
+    d0 = date(2026, 9, 1)
+    ran = [d0 - timedelta(days=i) for i in range(0, 20, 2)]
+    back = lambda n, extra=(): cg.break_state(d0 + timedelta(days=n), ran + [d0 + timedelta(days=x) for x in extra])
+    check("v2.4 a normal week has no break", back(3) is None)
+    check("v2.4 the first run after 11 days off is easy", (back(12) or {}).get("missed") == 11)
+    check("v2.4 easy for as many days as were missed, then normal", back(12 + 10, range(12, 22, 2)) and not back(12 + 11, range(12, 23, 2)))
+    go = lambda kind, **k: readiness.readiness_assess(90, "balanced", kind, **k)
+    check("v2.4 no hard day right after a break", go("quality1", back=back(12))["decision"] == "MODIFY" and go("easy", back=back(12))["decision"] == "GO")
+    ill = lambda rhr, bb: readiness.readiness_assess(bb, "unbalanced", "easy", rhr=rhr, rhr_baseline=50)["decision"]
+    check("v2.4 several signs of illness together mean rest", ill(59, 80) == "REST" and ill(56, 45) == "REST" and ill(51, 80) == "MODIFY")
+    check("v2.4 no run in the first days after a marathon", go("easy", recovery=("M", 2, 15))["decision"] == "REST"
+          and go("easy", recovery=("M", 4, 15))["decision"] == "GO" and go("easy", recovery=("10K", 1, 4))["decision"] == "GO")
+
+    sore = lambda scores: cg.pain_now(today, {(today - timedelta(days=len(scores) - 1 - i)).isoformat(): {"pain": s} for i, s in enumerate(scores)}, "none")["level"]
+    check("v2.4 weeks of mild pain are not treated as mild", sore([1, 2] * 4) == "moderate" and sore([1, 2]) == "mild")
+    check("v2.4 three good days after weeks of pain: easy first", sore([1] * 8 + [0] * 3) == "mild" and sore([1] + [0] * 3) == "none")
+    check("v2.4 moderate pain shortens easy days too", go("easy", pain="moderate")["cap_km"] == readiness._R["moderate_cap_km"])
+
+    race_day = date(2026, 6, 7)
+    saved = tp.get_current_phase
+    try:
+        tp.get_current_phase = lambda d=None: None
+        w = [tp.week_plan(race_day + timedelta(days=n), race_date=race_day) for n in (1, 29)]
+    finally:
+        tp.get_current_phase = saved
+    check("v2.4 after the race there is easy running, not rest for ever",
+          all(x["plan_over"] and x["km_target"] > 0 and "easy" in x["structure"].values() for x in w)
+          and not any(t.startswith("quality") for x in w for t in x["structure"].values()), str([x["structure"] for x in w]))
+
+
 def v24_tests():
     """Runners unlike the author: no threshold test, 5K racers, small weeks, no history."""
     print("\n── v2.4: EVERY KIND OF RUNNER ───────────────────────────")
@@ -1609,6 +1672,8 @@ def v24_tests():
           "Long Run" in nights[0].split("🎯")[-1] and "REST" in nights[1].split("🎯")[-1])
     trend = [re.search(r"([↑↓])([+-])[\d.]+ vs 7d", n) for n in nights]
     check("v2.4 fitness trend: arrow and sign agree", all(t and (t[1] == "↑") == (t[2] == "+") for t in trend))
+
+    _v24_weeks_of_use()
 
     r = subprocess.run([sys.executable, str(ROOT / "GarminRawData" / "tests" / "simulate_runners.py"), "--n", "24"],
                        capture_output=True, text=True, encoding="utf-8", timeout=240)

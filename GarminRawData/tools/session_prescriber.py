@@ -41,7 +41,7 @@ from jd_rules import render_quality, render_long, long_m_finish, fmt_pace  # noq
 from readiness import (TAPER_PROFILES, taper_profile,  # noqa: E402,F401
                        active_races, active_taper, readiness_assess, post_race_recovery)
 from training_planner import taper_long_km, week_plan, WU_CD_KM  # noqa: E402
-from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
+from coach_gate import PAIN_ORDER, break_state, pain_now, week_state  # noqa: E402
 
 # Races: races.json via race_registry — no fallback race (v1.8: the old
 # fallback pointed at Bangsaen42 15 Nov 2026 and would taper a dead race).
@@ -158,10 +158,11 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
         q = presc.get(day_type) or {}
         day_km = (q.get("quality_km") or 0) + WU_CD_KM if q.get("quality_km") else (q.get("spec") or {}).get("km", day_km)
     recovering = post_race_recovery(target_date, ALL_RACES)
+    back = break_state(target_date)
     ra = readiness_assess(bb, hrv, day_type, pain, t_days, rhr, rhr_baseline,
                           day_km=day_km, room_km=room_km,
                           no_quality=no_q, planning=not live,
-                          recovery=recovering)
+                          recovery=recovering, back=back)
     s = {**base, "decision": ra["decision"], "reason": ra["reason"], "others": ra["others"]}
     weekly = wi["km_target"]
     cut = 0.0
@@ -192,8 +193,8 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
         # A downgrade never makes the day longer than planned (v2.4: a 3 km long run became "easy 8 km").
         hi = min(ra["cap_km"] or easy_km, easy_km if day_type != "long" else min(max(easy_km, 8), wi["long_km"]))
         km = max(MIN_EASY_KM, hi)
-        src = {"quality1": "Quality", "quality2": "Quality", "long": "Long Run"}.get(day_type, "Easy")
-        s.update(label=tr(f"🟡 Easy Run instead of {src}", f"🟡 Easy Run แทน {src}"), workout=_easy_text(km, e_ceil),
+        src = {"quality1": "Quality", "quality2": "Quality", "long": "Long Run"}.get(day_type)
+        s.update(label=tr(f"🟡 Easy Run instead of {src}", f"🟡 Easy Run แทน {src}") if src else tr("🟡 Short Easy Run", "🟡 Easy Run แบบสั้น"), workout=_easy_text(km, e_ceil),
                  spec={"type": "easy", "km": km}, downgraded=True, nutrition=DAY_NUTRITION["easy"])
     elif day_type in ("quality1", "quality2"):
         spec = (presc.get(day_type) or {}).get("spec")
@@ -216,9 +217,10 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
         s.update(label=tr("🟢 Easy Run (no strides until pain is 0)",
                           "🟢 Easy Run (งด strides จนคะแนนเจ็บ 0)"), workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
-    elif day_type == "easy+strides" and recovering:
+    elif day_type == "easy+strides" and (recovering or back):
         s.update(label=tr("🟢 Easy Run (no strides while you recover from the race)",
-                          "🟢 Easy Run (งด strides ช่วงฟื้นหลังแข่ง)"), workout=_easy_text(easy_km, e_ceil),
+                          "🟢 Easy Run (งด strides ช่วงฟื้นหลังแข่ง)") if recovering else
+                 tr("🟢 Easy Run (no strides in the first days back)", "🟢 Easy Run (งด strides ช่วงแรกที่กลับมาวิ่ง)"), workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides":
         r = render_quality({"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},
@@ -262,6 +264,9 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     # kept type "quality1" and the pusher uploaded T 3×10min).
     if s["decision"] == "REST":
         s["spec"] = None
+    if wi.get("plan_over") and s["decision"] != "REST" and not s.get("note"):
+        s["note"] = tr("Your race is done and the plan has ended: easy running keeps you fit. Put your next race in races.json, then run scripts/make_plan.py --write",
+                       "แข่งจบและแผนหมดแล้ว: วิ่ง easy รักษาความฟิต ใส่งานถัดไปใน races.json แล้วรัน scripts/make_plan.py --write")
     s["venue"] = _venue(s)
     if s["venue"]:
         s["label"] = f"{VENUE_ICON[s['venue']]} {s['label']}"
