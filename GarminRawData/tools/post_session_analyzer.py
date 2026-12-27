@@ -20,7 +20,6 @@ import argparse
 from pathlib import Path
 from datetime import datetime
 from dotenv import load_dotenv
-from garminconnect import Garmin
 
 # --- Config ---
 BASE_DIR = Path(__file__).parent.parent
@@ -44,12 +43,9 @@ SESSION_LOG_PATH = BASE_DIR / "QualitySessionLog" / "sessions_master.json"
 # Garmin client helpers
 # ---------------------------------------------------------------------------
 def get_garmin_client():
-    username = os.environ.get("GARMIN_USERNAME")
-    password = os.environ.get("GARMIN_PASSWORD")
-    session_dir = Path.home() / ".config" / "garmin-coach"
-    client = Garmin(username, password)
-    client.login(tokenstore=str(session_dir))
-    return client
+    """The shared client (IPv4-first, MFA guard) — was a second login copy here."""
+    from garmin_client import get_client
+    return get_client()
 
 
 def fetch_activity(act_id):

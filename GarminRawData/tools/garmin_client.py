@@ -36,11 +36,37 @@ import json
 import time
 import logging
 import random
+import socket
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Network: try IPv4 before IPv6
+# ---------------------------------------------------------------------------
+def prefer_ipv4() -> None:
+    """Sort DNS answers so IPv4 is tried first; IPv6 stays as the fallback.
+
+    Some home networks advertise IPv6 but drop its traffic. Browsers and curl
+    race both, but requests/urllib3 tries the addresses one by one and waits
+    the full timeout on every dead IPv6 address, for every request — a 7-second
+    analysis hung for minutes (27 Dec 2026). Safe to call more than once.
+    """
+    if getattr(socket.getaddrinfo, "_ipv4_first", False):
+        return
+    original = socket.getaddrinfo
+
+    def ipv4_first(*args, **kwargs):
+        return sorted(original(*args, **kwargs), key=lambda r: r[0] != socket.AF_INET)
+
+    ipv4_first._ipv4_first = True
+    socket.getaddrinfo = ipv4_first
+
+
+prefer_ipv4()
 
 # ---------------------------------------------------------------------------
 # Constants

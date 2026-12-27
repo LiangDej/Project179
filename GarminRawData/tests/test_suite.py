@@ -1237,6 +1237,19 @@ def v19_tests():
               abs(p["goal_min"] - p["lab_min"] * fac) < 0.2, f"{p['goal_min']} vs {p['lab_min']}x{fac}")
         check("v1.9 marathon pace plan: --goal still wins", rpp.plan_race(fm, 240, None, None)["goal_min"] == 240)
 
+    import socket
+    import garmin_client as gc
+    _real = socket.getaddrinfo
+    try:
+        v6, v4 = (socket.AF_INET6, 1, 6, "", ("::1", 443)), (socket.AF_INET, 1, 6, "", ("1.1.1.1", 443))
+        socket.getaddrinfo = lambda *a, **k: [v6, v4]
+        gc.prefer_ipv4()
+        check("network: IPv4 tried first, IPv6 kept as fallback", socket.getaddrinfo("x", 443) == [v4, v6])
+    finally:
+        socket.getaddrinfo = _real
+    check("network: Garmin login lives only in garmin_client",
+          "Garmin(" not in (Path(tp.__file__).parent / "post_session_analyzer.py").read_text())
+
     tools = Path(tp.__file__).parent
     for k, r in tp.RACE_TARGETS.items():
         if r["date"] < _d.today() + _td(days=28):

@@ -2,6 +2,11 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [1.9.1] — 2026-12-27
+
+### Fixed
+- **Garmin downloads hung for minutes on networks with broken IPv6.** Why: `requests` tries each DNS address in turn and waits the full timeout on every dead IPv6 address, while browsers and curl race both. `garmin_client.prefer_ipv4()` puts IPv4 first and keeps IPv6 as fallback. `post_session_analyzer` now uses the shared client instead of its own login copy, so it gets this and the MFA guard too.
+
 ## [1.9] — 2026-12-25
 
 ### Fixed

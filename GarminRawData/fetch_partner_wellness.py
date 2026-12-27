@@ -83,6 +83,9 @@ def _load_credentials() -> tuple[str, str]:
 
 
 def get_client(mfa_code: str | None = None):
+    sys.path.insert(0, str(Path(__file__).parent / "tools"))
+    from garmin_client import prefer_ipv4
+    prefer_ipv4()   # broken home IPv6 made logins hang
     from garminconnect import Garmin
     username, password = _load_credentials()
     SESSION_DIR.mkdir(parents=True, exist_ok=True)
