@@ -10,6 +10,7 @@ Usage:
 import sys, os, json, argparse
 from datetime import date, timedelta
 from pathlib import Path
+from i18n import tr
 
 TOOLS_DIR = Path(__file__).parent
 BASE_DIR  = TOOLS_DIR.parent
@@ -143,8 +144,9 @@ def main():
             bal_pct = round(sum(1 for r in records[-7:] if r.get("hrv_status") == "BALANCED") / 7 * 100)
 
             _ln = last.get("hrv_last_night")
-            _night = (f"เมื่อคืน {_ln} ms (ช่วงปกติ {last.get('hrv_balanced_low')}–"
-                      f"{last.get('hrv_balanced_high')}) | ") if _ln is not None else ""
+            _night = (tr(f"Last night {_ln} ms (normal range {last.get('hrv_balanced_low')}–{last.get('hrv_balanced_high')}) | ",
+                         f"เมื่อคืน {_ln} ms (ช่วงปกติ {last.get('hrv_balanced_low')}–"
+                      f"{last.get('hrv_balanced_high')}) | ")) if _ln is not None else ""
             print(f"   HRV today     : {_night}7d {last.get('hrv_status','?')}  (BALANCED {bal_pct}% last 7d)")
             print(f"   RHR 7d avg    : {rhr_avg} bpm")
             print(f"   BB overnight  : {bb_avg} (7d avg)")

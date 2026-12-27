@@ -3,7 +3,7 @@
 **A running coach for your AI agent. It reads your Garmin data and follows Jack Daniels' Running Formula.**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.1-blue)
+![Version](https://img.shields.io/badge/version-2.2-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -23,20 +23,23 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/demo.py
 ```
 
-You get a morning brief for a made-up runner (shortened, translated):
+You get a morning brief for a made-up runner (shortened):
 
 ```text
-BODY      Body Battery 85   HRV 56 ms (normal 44-60)   Resting HR 46   Sleep 84/100
-LOAD      Fitness 24.7   Fatigue 23.7   Form +1.0  neutral, train as planned
-WEEK      23.0 of 34 km
-INJURY    LOW
-TODAY     Long run, 10 km easy, 5:51-6:59/km, HR below 154
-          Cut from 18 to 10 km: a long run stays within 30% of the week
+🔋 Body Battery : 85 (morning peak)  🟢
+💓 HRV last night: 56 ms  (normal range 44–60)  🟢  ← decides today
+😴 Sleep Score  : 84/100  🟢
+📈 TSB (Form)   : +1.0  🟢 Neutral — balanced, train as normal
+📊 Done so far  : 23.0 km  (68% of target)
+⚕️ INJURY RISK  : ✅ LOW
+
+🎯 Long Run | 10km E 5:51–6:59/km (HR < 154)
+   ✂️ Long 18→10 km (JD ≤30% of 34 km/week)
 ```
 
 Also try `demo.py week`, `load`, `race` and `season`.
 
-> The tools print Thai, with English terms and numbers. Your agent answers in the language you write in.
+> Output is in English or Thai: set `"language"` in `athlete.json`. For the demo, use `P179_LANG=th`.
 
 ## Use it with your own data
 
@@ -86,6 +89,7 @@ Bug reports and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). C
 
 ## Good to know
 
+- **Weather defaults to Bangkok.** Heat advice without a forecast uses Bangkok averages, so elsewhere treat it as a guide only.
 - **Not medical advice.** Stop and see a professional if something hurts or feels wrong. Use your own heart-rate values, never the example ones.
 - Not affiliated with Garmin or Jack Daniels. Garmin access uses the unofficial [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) library and can break when Garmin changes its service.
 

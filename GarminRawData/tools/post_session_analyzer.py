@@ -19,6 +19,7 @@ import json
 import argparse
 from pathlib import Path
 from datetime import datetime
+from i18n import tr
 from dotenv import load_dotenv
 
 # --- Config ---
@@ -161,9 +162,12 @@ def print_cross_training(r: dict):
     if r["zone_pct"]:
         print("📊 Zones: " + "  ".join(f"{k.split()[0]} {v}%" for k, v in r["zone_pct"].items()))
     from activity_loader import CROSS_TYPES
-    counted = "นับเข้า PMC/ACWR แล้ว" if r["type"] in CROSS_TYPES else "ไม่นับเข้า PMC (strength/walk ฯลฯ)"
+    counted = tr("counted in PMC/ACWR",
+                 "นับเข้า PMC/ACWR แล้ว") if r["type"] in CROSS_TYPES else tr("not counted in PMC (strength/walk etc.)",
+                                                                          "ไม่นับเข้า PMC (strength/walk ฯลฯ)")
     print(f"📈 hrTSS {r['hr_tss']} ({counted}) | Aerobic TE {r['aerobic_te']} | Anaerobic TE {r['anaerobic_te']}")
-    print("ℹ️  ไม่วิเคราะห์ pace/cadence/form (ไม่ใช่การวิ่ง) และไม่บันทึกลง running session log")
+    print(tr("ℹ️  No pace/cadence/form analysis (not a run), and not saved to the running session log",
+             "ℹ️  ไม่วิเคราะห์ pace/cadence/form (ไม่ใช่การวิ่ง) และไม่บันทึกลง running session log"))
     print("=" * 55)
 
 
@@ -448,24 +452,31 @@ def analyze_easy_run(r):
     hr_delta = avg_hr - ZONES[0][2]  # diff vs E ceiling (config)
 
     if z1_e >= EASY_GRADE_A_PCT and hr_delta <= 0:
-        grade = "A ✅  — Easy run สมบูรณ์แบบ Truly aerobic"
+        grade = tr("A ✅  — Perfect easy run, truly aerobic", "A ✅  — Easy run สมบูรณ์แบบ Truly aerobic")
     elif z1_e >= EASY_GRADE_B_PCT:
-        grade = f"B 🟡 — หลุดเหนือ E บางช่วง ลด Pace ให้ HR อยู่ใต้ {HR_ZONES[0][2]} bpm"
+        grade = tr(f"B 🟡 — Went above E at times; slow down to keep HR under {HR_ZONES[0][2]} bpm",
+                   f"B 🟡 — หลุดเหนือ E บางช่วง ลด Pace ให้ HR อยู่ใต้ {HR_ZONES[0][2]} bpm")
     else:
-        grade = f"C ⚠️  — Easy run หนักเกินไป ลด HR ให้อยู่ใต้ {HR_ZONES[0][2]} bpm"
+        grade = tr(f"C ⚠️  — Too hard for an easy run; keep HR under {HR_ZONES[0][2]} bpm",
+                   f"C ⚠️  — Easy run หนักเกินไป ลด HR ให้อยู่ใต้ {HR_ZONES[0][2]} bpm")
 
-    hr_trend = "✅ อยู่ใน E-zone" if hr_delta <= 0 else f"⚠️ เกิน E-zone ceiling {hr_delta:+} bpm"
+    hr_trend = tr("✅ in the E zone",
+                  "✅ อยู่ใน E-zone") if hr_delta <= 0 else tr(f"⚠️ {hr_delta:+} bpm over the E-zone ceiling",
+                                                          f"⚠️ เกิน E-zone ceiling {hr_delta:+} bpm")
 
     dc = r["decoupling"]
     if dc is not None:
         if dc <= 5:
-            ae_comment = "✅ Aerobic Efficiency ดีมาก (drift < 5%)"
+            ae_comment = tr("✅ Very good aerobic efficiency (drift < 5%)",
+                            "✅ Aerobic Efficiency ดีมาก (drift < 5%)")
         elif dc <= 10:
-            ae_comment = "🟡 Aerobic Efficiency ปานกลาง (drift 5–10%)"
+            ae_comment = tr("🟡 Fair aerobic efficiency (drift 5–10%)",
+                            "🟡 Aerobic Efficiency ปานกลาง (drift 5–10%)")
         else:
-            ae_comment = "⚠️ Aerobic Efficiency ต่ำ (drift > 10%) — ควรลด Pace"
+            ae_comment = tr("⚠️ Low aerobic efficiency (drift > 10%) — slow down",
+                            "⚠️ Aerobic Efficiency ต่ำ (drift > 10%) — ควรลด Pace")
     else:
-        ae_comment = "N/A (ข้อมูลไม่พอคำนวณ drift)"
+        ae_comment = tr("N/A (not enough data to calculate drift)", "N/A (ข้อมูลไม่พอคำนวณ drift)")
 
     return {
         "z1_e_pct": z1_e,
@@ -510,16 +521,19 @@ def flag_issues(r):
     flags = []
     easy = r.get("session_type") == "Easy Run"
     if not easy and r["cadence"] and r["cadence"] < BASELINES["cadence_min"]:
-        flags.append(f"⚠️  Cadence ต่ำ ({r['cadence']} spm < {BASELINES['cadence_min']} เป้าหมาย) — ตรวจสอบ form/compensation")
+        flags.append(tr(f"⚠️  Low Cadence ({r['cadence']} spm < {BASELINES['cadence_min']} target) — check form/compensation",
+                        f"⚠️  Cadence ต่ำ ({r['cadence']} spm < {BASELINES['cadence_min']} เป้าหมาย) — ตรวจสอบ form/compensation"))
 
     gct_threshold = BASELINES["gct_max"] + (BASELINES["gct_treadmill_add"] if r.get("is_treadmill") else 0)
     if r["gct"] and r["gct"] > gct_threshold:
         tag = " (Treadmill +20ms)" if r.get("is_treadmill") else ""
-        flags.append(f"⚠️  GCT สูง ({r['gct']}ms > {gct_threshold}ms) — Ground contact นานเกินไป{tag}")
+        flags.append(tr(f"⚠️  High GCT ({r['gct']}ms > {gct_threshold}ms) — too long on the ground{tag}",
+                        f"⚠️  GCT สูง ({r['gct']}ms > {gct_threshold}ms) — Ground contact นานเกินไป{tag}"))
 
     if r["vr"] and not easy:
         if r["vr"] > BASELINES["vr_warn"]:
-            flags.append(f"🔴 Vertical Ratio สูง ({r['vr']}%) — สูญเสียพลังงานแนวตั้ง (เป้า ≤{BASELINES['vr_good']}%)")
+            flags.append(tr(f"🔴 High Vertical Ratio ({r['vr']}%) — energy lost to bounce (target ≤{BASELINES['vr_good']}%)",
+                            f"🔴 Vertical Ratio สูง ({r['vr']}%) — สูญเสียพลังงานแนวตั้ง (เป้า ≤{BASELINES['vr_good']}%)"))
 
     # Power band is one fixed range, not speed-aware: the floor only means
     # something on quality (struggling), the ceiling only on easy (running
@@ -527,27 +541,33 @@ def flag_issues(r):
     # "Power สูง" and every 8.0 km/h easy run "Power ต่ำ".
     if r["power"]:
         if not easy and BASELINES.get("power_min") and r["power"] < BASELINES["power_min"]:
-            flags.append(f"🟡 Power ต่ำ ({r['power']}W < {BASELINES['power_min']}W)")
+            flags.append(tr(f"🟡 Low power ({r['power']}W < {BASELINES['power_min']}W)",
+                            f"🟡 Power ต่ำ ({r['power']}W < {BASELINES['power_min']}W)"))
         elif easy and BASELINES.get("power_max") and r["power"] > BASELINES["power_max"]:
-            flags.append(f"🟡 Power สูงเกินสำหรับวัน easy ({r['power']}W > {BASELINES['power_max']}W)")
+            flags.append(tr(f"🟡 Power too high for an easy day ({r['power']}W > {BASELINES['power_max']}W)",
+                            f"🟡 Power สูงเกินสำหรับวัน easy ({r['power']}W > {BASELINES['power_max']}W)"))
 
     dc = r["decoupling"]
     if dc is not None:
         if dc > BASELINES["decoupling_warn"]:
-            flags.append(f"🔴 HR Drift สูงมาก ({dc}%) — Aerobic base ยังไม่รองรับ Pace นี้")
+            flags.append(tr(f"🔴 Very high HR Drift ({dc}%) — your aerobic base does not support this pace yet",
+                            f"🔴 HR Drift สูงมาก ({dc}%) — Aerobic base ยังไม่รองรับ Pace นี้"))
         elif dc > BASELINES["decoupling_good"]:
-            flags.append(f"🟡 HR Drift ปานกลาง ({dc}%) — ยอมรับได้แต่ควรสังเกต")
+            flags.append(tr(f"🟡 Moderate HR Drift ({dc}%) — acceptable, but keep an eye on it",
+                            f"🟡 HR Drift ปานกลาง ({dc}%) — ยอมรับได้แต่ควรสังเกต"))
 
     if r["stam_start"] and r["stam_end"]:
         drain = r["stam_start"] - r["stam_end"]
         if drain > BASELINES["stamina_drain_max"]:
-            flags.append(f"🔴 Stamina หมดเร็ว ({drain}% drain) — เซสชันหนักเกิน Recovery 48h+")
+            flags.append(tr(f"🔴 Stamina drained fast ({drain}% drain) — session too hard; recover 48h+",
+                            f"🔴 Stamina หมดเร็ว ({drain}% drain) — เซสชันหนักเกิน Recovery 48h+"))
 
     bb_drain = (r["bb_start"] - r["bb_end"]) if r.get("bb_start") and r.get("bb_end") \
         else (-r["bb_delta"] if r.get("bb_delta") is not None else None)
     if bb_drain is not None:
         if bb_drain > 35:
-            flags.append(f"🔴 Body Battery ลดลงเยอะมาก (-{bb_drain}) — ร่างกายใช้พลังงานเกินในเซสชันนี้")
+            flags.append(tr(f"🔴 Large Body Battery drop (-{bb_drain}) — this session took too much out of you",
+                            f"🔴 Body Battery ลดลงเยอะมาก (-{bb_drain}) — ร่างกายใช้พลังงานเกินในเซสชันนี้"))
     return flags
 
 
@@ -822,19 +842,24 @@ def print_lap_analysis(lap_data: dict, is_treadmill: bool, has_override: bool = 
         drift = reps[-1]["avg_hr"] - reps[0]["avg_hr"]
         print(f"\n  📊 HR Drift across reps: {drift:+.1f} bpm")
         if drift <= 3:
-            print(f"     ✅ Excellent — pacing/aerobic capacity ตรง target")
+            print(tr(f"     ✅ Excellent — pacing/aerobic capacity on target",
+                     f"     ✅ Excellent — pacing/aerobic capacity ตรง target"))
         elif drift <= 7:
-            print(f"     🟡 Normal — cardiac drift จาก lactate + fatigue ปกติ")
+            print(tr(f"     🟡 Normal — usual cardiac drift from lactate + fatigue",
+                     f"     🟡 Normal — cardiac drift จาก lactate + fatigue ปกติ"))
         elif drift <= 12:
-            print(f"     ⚠️  High — เริ่มหนักเกิน อาจ over-pace rep แรก")
+            print(tr(f"     ⚠️  High — getting too hard, maybe over-paced the first rep",
+                     f"     ⚠️  High — เริ่มหนักเกิน อาจ over-pace rep แรก"))
         else:
-            print(f"     🔴 Excessive — ลด pace 5-10s/km หรือลด rep count")
+            print(tr(f"     🔴 Excessive — slow down 5-10s/km or cut reps",
+                     f"     🔴 Excessive — ลด pace 5-10s/km หรือลด rep count"))
 
         # Pace consistency
         paces = [r["pace_min_km"] for r in reps]
         pace_range = max(paces) - min(paces)
         if pace_range > 0.5:  # >30s/km variation
-            print(f"     ⚠️  Pace variation {pace_range*60:.0f}s/km — ไม่สม่ำเสมอ")
+            print(tr(f"     ⚠️  Pace variation {pace_range*60:.0f}s/km — uneven",
+                     f"     ⚠️  Pace variation {pace_range*60:.0f}s/km — ไม่สม่ำเสมอ"))
 
 
 def print_report(act_id, date_str, r):
@@ -851,7 +876,8 @@ def print_report(act_id, date_str, r):
         bb_drain = r["bb_start"] - r["bb_end"]
         bb_str += f" (-{bb_drain})"
     elif r.get("bb_delta") is not None:
-        bb_str = f"{r['bb_delta']:+d} ระหว่างรัน (Garmin activity summary)"
+        bb_str = tr(f"{r['bb_delta']:+d} during the run (Garmin activity summary)",
+                    f"{r['bb_delta']:+d} ระหว่างรัน (Garmin activity summary)")
     if r["stam_start"] and r["stam_end"]:
         stam_drain = r["stam_start"] - r["stam_end"]
         stam_str += f" (-{stam_drain}%)"
@@ -867,11 +893,13 @@ def print_report(act_id, date_str, r):
     # 6:5x while the belt was 8.0 km/h (7:30/km). Show the belt when given.
     if r.get("is_treadmill") and r.get("belt_kmh"):
         _bs = 3600 / r["belt_kmh"]
-        pace_line = (f"⚡ Pace(belt): {int(_bs // 60)}:{int(round(_bs % 60)) % 60:02d}/km "
-                     f"@ {r['belt_kmh']} km/h  (watch {pm}:{ps:02d}/km — ไม่ใช้)")
+        pace_line = (tr(f"⚡ Pace(belt): {int(_bs // 60)}:{int(round(_bs % 60)) % 60:02d}/km @ {r['belt_kmh']} km/h  (watch {pm}:{ps:02d}/km — not used)",
+                        f"⚡ Pace(belt): {int(_bs // 60)}:{int(round(_bs % 60)) % 60:02d}/km "
+                     f"@ {r['belt_kmh']} km/h  (watch {pm}:{ps:02d}/km — ไม่ใช้)"))
     elif r.get("is_treadmill"):
-        pace_line = (f"⚡ Pace(watch): {pm}:{ps:02d}/km  ⚠️ ลู่ — เพซนาฬิกาไม่ตรงสายพาน "
-                     f"ใส่ --belt-kmh <ความเร็ว> เพื่อใช้เพซจริง")
+        pace_line = (tr(f"⚡ Pace(watch): {pm}:{ps:02d}/km  ⚠️ treadmill — watch pace does not match the belt; add --belt-kmh <speed> to use the real pace",
+                        f"⚡ Pace(watch): {pm}:{ps:02d}/km  ⚠️ ลู่ — เพซนาฬิกาไม่ตรงสายพาน "
+                     f"ใส่ --belt-kmh <ความเร็ว> เพื่อใช้เพซจริง"))
     else:
         pace_line = f"⚡ Pace(active): {pm}:{ps:02d}/km"
 
@@ -926,7 +954,8 @@ def print_report(act_id, date_str, r):
         polar_low  = z_pcts[0] + z_pcts[1]    # Z1+Z2 (easy)
         polar_high = z_pcts[3] + z_pcts[4]    # Z4+Z5 (hard)
         polar_mid  = z_pcts[2]                # Z3 (threshold gray)
-        print(f"\n📊 GARMIN WATCH ZONE TIME (โซนตั้งในนาฬิกา — ไม่ใช่ JD zones ด้านบน)")
+        print(tr(f"\n📊 GARMIN WATCH ZONE TIME (zones set in the watch — not the JD zones above)",
+                 f"\n📊 GARMIN WATCH ZONE TIME (โซนตั้งในนาฬิกา — ไม่ใช่ JD zones ด้านบน)"))
         z_labels = ["G-Z1", "G-Z2", "G-Z3", "G-Z4", "G-Z5"]
         for lbl, s_, p in zip(z_labels, zone_sec, z_pcts):
             mm, ss = divmod(int(s_), 60)
@@ -978,7 +1007,7 @@ def print_report(act_id, date_str, r):
         for f in flags:
             print(f"   {f}")
     else:
-        print("   ✅ ไม่พบปัญหา — เซสชันสมบูรณ์แบบ")
+        print(tr("   ✅ No problems found — a perfect session", "   ✅ ไม่พบปัญหา — เซสชันสมบูรณ์แบบ"))
     print("=" * 55)
 
 
@@ -1029,10 +1058,13 @@ def _prompt_treadmill_phases() -> list | None:
     Format: "8.4x5,11.2x7,8.4x2"  (speed_kmh × distance_km)
     ใช้ distance เพราะดูจากหน้าจอลู่วิ่งได้ตรงกว่า
     """
-    print("\n🏃 Treadmill Session — กรอก Phases (หรือ Enter เพื่อ skip)")
-    print("   Format: speed1xkm1,speed2xkm2,...  เช่น  8.4x5,11.2x7,8.4x2")
+    print(tr("\n🏃 Treadmill Session — enter the phases (or press Enter to skip)",
+             "\n🏃 Treadmill Session — กรอก Phases (หรือ Enter เพื่อ skip)"))
+    print(tr("   Format: speed1xkm1,speed2xkm2,...  e.g.  8.4x5,11.2x7,8.4x2",
+             "   Format: speed1xkm1,speed2xkm2,...  เช่น  8.4x5,11.2x7,8.4x2"))
     if not sys.stdin.isatty():
-        print("   (non-interactive — skip; ใช้ --belt-kmh แทน)")
+        print(tr("   (non-interactive — skipped; use --belt-kmh instead)",
+                 "   (non-interactive — skip; ใช้ --belt-kmh แทน)"))
         return None
     raw = input("   Phases: ").strip()
     if not raw:
@@ -1056,7 +1088,8 @@ def _prompt_treadmill_phases() -> list | None:
                 "zone":         _classify_speed(speed),
             })
         except ValueError:
-            print(f"   ⚠️  ข้ามส่วนที่อ่านไม่ได้: {part}")
+            print(tr(f"   ⚠️  Skipped a part that could not be read: {part}",
+                     f"   ⚠️  ข้ามส่วนที่อ่านไม่ได้: {part}"))
 
     return phases if phases else None
 

@@ -27,6 +27,7 @@ import argparse
 import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from i18n import tr
 
 BASE_DIR  = Path(__file__).parent.parent
 TOOLS_DIR = Path(__file__).parent
@@ -103,7 +104,8 @@ def _check_pain() -> dict | None:
     if not sev:
         return None
     return {"signal": f"Pain: {p['level']}", "severity": sev, "detail": p["why"],
-            "action": "งด quality/long/strides จนเจ็บ 0/10" if sev < 3 else "หยุดวิ่ง"}
+            "action": tr("no quality/long/strides until pain is 0/10",
+                         "งด quality/long/strides จนเจ็บ 0/10") if sev < 3 else tr("stop running", "หยุดวิ่ง")}
 
 
 def _check_run_load() -> dict | None:
@@ -112,9 +114,11 @@ def _check_run_load() -> dict | None:
     w = week_state()
     if w["level"] == "ok":
         return None
-    return {"signal": "Run km ACWR สูง", "severity": 2 if w["level"] == "danger" else 1,
-            "detail": f"ACWR {w['acwr']} — {w['done_km']} km เทียบเฉลี่ย {w['chronic_km']} km (เพดาน {w['cap_km']} km)",
-            "action": "ไม่ต้องเก็บระยะที่ขาด — สัปดาห์หน้ากลับมาอยู่ใต้เพดาน"}
+    return {"signal": tr("Run km ACWR high", "Run km ACWR สูง"), "severity": 2 if w["level"] == "danger" else 1,
+            "detail": tr(f"ACWR {w['acwr']} — {w['done_km']} km vs {w['chronic_km']} km average (cap {w['cap_km']} km)",
+                         f"ACWR {w['acwr']} — {w['done_km']} km เทียบเฉลี่ย {w['chronic_km']} km (เพดาน {w['cap_km']} km)"),
+            "action": tr("Do not make up missed distance — get back under the cap next week",
+                         "ไม่ต้องเก็บระยะที่ขาด — สัปดาห์หน้ากลับมาอยู่ใต้เพดาน")}
 
 
 def _check_form() -> dict | None:
@@ -126,8 +130,9 @@ def _check_form() -> dict | None:
              if m["verdict"] == "worse"]
     if not worse:
         return None
-    return {"signal": "Form แย่ลง", "severity": 1, "detail": "; ".join(worse),
-            "action": "ขาอาจล้า — เพิ่มวันพัก แล้วเช็กอีกครั้ง"}
+    return {"signal": tr("Form is worse", "Form แย่ลง"), "severity": 1, "detail": "; ".join(worse),
+            "action": tr("Legs may be tired — add a rest day, then check again",
+                         "ขาอาจล้า — เพิ่มวันพัก แล้วเช็กอีกครั้ง")}
 
 
 def _check_atl_spike(activities: list[dict]) -> dict | None:
@@ -173,10 +178,11 @@ def _check_atl_spike(activities: list[dict]) -> dict | None:
 
     severity = 2   # soft warning only (Impellizzeri 2020) — never CRITICAL by itself
     return {
-        "signal":   "Workload รวมสูง (วิ่ง + elliptical)",
+        "signal":   tr("High total Workload (running + elliptical)", "Workload รวมสูง (วิ่ง + elliptical)"),
         "severity": severity,
         "detail":   f"ACWR {acwr:.2f} (acute {atl:.0f} / chronic {ctl:.0f}, EWMA 7/28) — sweet spot 0.8–1.3",
-        "action":   f"ACWR > {ACWR_DANGER} = danger zone (Gabbett 2016) — ลด load ให้ ACWR กลับ < {ACWR_CAUTION}",
+        "action":   tr(f"ACWR > {ACWR_DANGER} = danger zone (Gabbett 2016) — cut load until ACWR is < {ACWR_CAUTION} again",
+                       f"ACWR > {ACWR_DANGER} = danger zone (Gabbett 2016) — ลด load ให้ ACWR กลับ < {ACWR_CAUTION}"),
     }
 
 
@@ -200,8 +206,10 @@ def _check_run_streak(activities: list[dict]) -> dict | None:
         return {
             "signal":   f"Run Streak {max_streak} Days",
             "severity": severity,
-            "detail":   f"วิ่งติดกัน {max_streak} วันไม่มี rest day (max: {MAX_RUN_STREAK})",
-            "action":   "พักอย่างน้อย 1 วันก่อนวิ่ง quality session ถัดไป",
+            "detail":   tr(f"Ran {max_streak} days in a row with no rest day (max: {MAX_RUN_STREAK})",
+                           f"วิ่งติดกัน {max_streak} วันไม่มี rest day (max: {MAX_RUN_STREAK})"),
+            "action":   tr("Rest at least 1 day before the next quality session",
+                           "พักอย่างน้อย 1 วันก่อนวิ่ง quality session ถัดไป"),
         }
     return None
 
@@ -218,9 +226,11 @@ def _check_decoupling_trend(quality_sessions: list[dict]) -> dict | None:
         return {
             "signal":   "High Decoupling Trend",
             "severity": severity,
-            "detail":   f"Decoupling >10% ใน {high_count}/3 sessions ล่าสุด "
-                        f"(last: {dec_vals[-1]:.1f}%)",
-            "action":   "ลด quality intensity — เน้น easy volume ก่อนสัปดาห์หน้า",
+            "detail":   tr(f"Decoupling >10% in {high_count}/3 of the last sessions (last: {dec_vals[-1]:.1f}%)",
+                           f"Decoupling >10% ใน {high_count}/3 sessions ล่าสุด "
+                        f"(last: {dec_vals[-1]:.1f}%)"),
+            "action":   tr("Lower quality intensity — favour easy volume until next week",
+                           "ลด quality intensity — เน้น easy volume ก่อนสัปดาห์หน้า"),
         }
     return None
 
@@ -254,13 +264,15 @@ def analyze(lookback_days: int) -> dict:
     for r in risks:
         sig = r["signal"]
         if "Pain" in sig:
-            injury_sites += [f"🩹 {w}" for w in INJURY_WATCH[:1]] or ["🩹 จุดที่เจ็บ"]
+            injury_sites += [f"🩹 {w}" for w in INJURY_WATCH[:1]] or [tr("🩹 Sore spot", "🩹 จุดที่เจ็บ")]
         if "Form" in sig:
-            injury_sites.append("⚠️  Form-related" + (f" — เฝ้าระวัง: {', '.join(INJURY_WATCH)}" if INJURY_WATCH else ""))
+            injury_sites.append("⚠️  Form-related" + (tr(f" — watching: {', '.join(INJURY_WATCH)}",
+                                                         f" — เฝ้าระวัง: {', '.join(INJURY_WATCH)}") if INJURY_WATCH else ""))
         if "Workload" in sig or "Run km" in sig or "Streak" in sig:
             injury_sites.append("⚠️  Overuse (shin / IT band / Achilles)")
         if "Decoupling" in sig:
-            injury_sites.append("⚠️  General fatigue — form เสียง่าย" + (f" ({INJURY_WATCH[0]})" if INJURY_WATCH else ""))
+            injury_sites.append(tr("⚠️  General fatigue — form breaks down easily",
+                                   "⚠️  General fatigue — form เสียง่าย") + (f" ({INJURY_WATCH[0]})" if INJURY_WATCH else ""))
 
     return {
         "analysis_date":    date.today().isoformat(),
@@ -278,7 +290,8 @@ def analyze(lookback_days: int) -> dict:
 def print_report(r: dict):
     print(f"\n{'='*57}")
     print(f"🩺 INJURY RISK DETECTOR — {r['analysis_date']}")
-    print(f"   Lookback: {r['lookback_days']} วัน | {r['activities_found']} runs analyzed")
+    print(tr(f"   Lookback: {r['lookback_days']} days | {r['activities_found']} runs analyzed",
+             f"   Lookback: {r['lookback_days']} วัน | {r['activities_found']} runs analyzed"))
     print(f"{'='*57}")
     print(f"\n🎯 Overall Risk: {r['overall_risk']}")
 
@@ -288,7 +301,8 @@ def print_report(r: dict):
             print(f"   {site}")
 
     if not r['risks']:
-        print("\n✅ ไม่พบ risk signals — training load ดูสมเหตุสมผล")
+        print(tr("\n✅ No risk signals found — training load looks reasonable",
+                 "\n✅ ไม่พบ risk signals — training load ดูสมเหตุสมผล"))
     else:
         print(f"\n⚠️  Risk Signals ({len(r['risks'])} found):")
         for i, risk in enumerate(r['risks'], 1):

@@ -20,6 +20,8 @@ import re
 import math
 import json
 import subprocess
+
+os.environ["P179_LANG"] = "en"   # checks below read the English output; Thai is compared in v22_tests
 from datetime import date, timedelta, datetime
 from pathlib import Path
 
@@ -668,7 +670,7 @@ def plausibility_tests():
     _ld = _sp.prescribe_day(_sun, bb=80, hrv="balanced", pain="none",
                             rhr=rb + 11, rhr_baseline=rb, live=True)
     check("readiness: MODIFY on a long-run day prints an easy run, not a long run",
-          _ld["decision"] == "MODIFY" and "🟡 Easy Run แทน Long Run" in _ld["label"], _ld["label"])
+          _ld["decision"] == "MODIFY" and "🟡 Easy Run instead of Long Run" in _ld["label"], _ld["label"])
     check("readiness: cap_km applied to the plan distance (RHR +11 → ≤6 km)",
           _ld["spec"]["km"] <= 6, str(_ld.get("spec")))
     # form_analysis (post-run per-km form + cadence lock) — synthetic stream
@@ -958,7 +960,7 @@ def v18_tests():
     r = jd.render_quality({"type": "I", "rep_km": 1.0, "reps": 6, "rest": "400m jog"}, 40,
                           config.VDOT_PACES, config.HR_ZONE_BOUNDS)
     check("JD: render caps I reps to the weekly limit (40 km → 3 × 1 km)", r["workout"].startswith("3×") and r["capped"])
-    check("JD: I/R prescribed by pace, HR only as ceiling for T/M", "คุมด้วย pace" in r["workout"])
+    check("JD: I/R prescribed by pace, HR only as ceiling for T/M", "go by pace" in r["workout"])
     # ── Personal quality floors (v1.8.3) ──
     _fl = {"T_min_minutes": 30, "I_km": 5.0, "R_km": 3.2}
     _T = config.VDOT_PACES["T"]
@@ -1403,6 +1405,37 @@ def v20_tests():
         rows = {m[0]: set(re.findall(r"`([a-z_0-9]+)`", m[1])) for m in re.findall(r"^\| `(\w+)` \|[^|]*\|(.*)\|$", table, re.M)}
         check(f"v2 {doc} routes match coach_rules.json", rows == routes, str(rows))
 
+    # Every message exists in both languages, and only the text differs
+    import ast
+    thai, bare = re.compile("[ก-๙]"), []
+    for p in [*tools.glob("*.py"), *tools.parent.glob("fetch_*.py"), repo / "skills/garmin_coach_mcp/config.py"]:
+        tree, ok = ast.parse(p.read_text(encoding="utf-8")), set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr":
+                ok |= {id(x) for x in ast.walk(n.args[1])}
+                bare += [f"{p.name}:{n.lineno} Thai in the English text" for x in ast.walk(n.args[0])
+                         if isinstance(x, ast.Constant) and thai.search(str(x.value))]
+            elif isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
+                ok.add(id(n.value))                      # docstring
+        bare += [f"{p.name}:{n.lineno}" for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                 and thai.search(n.value) and id(n) not in ok and "Time-series" not in n.value]   # old skill-file marker
+    check("v2.2 no message is in Thai only", not bare, str(bare[:5]))
+    check("v2.2 every route has its text in both languages", all(r.get("help_th") and r.get("ask_th") for r in coach.ROUTES.values()))
+    # injury_risk_detector picks its advice by a word in the signal: that word must be in both languages
+    src, keys = (tools / "injury_risk_detector.py").read_text(encoding="utf-8"), ("Workload", "Run km", "Decoupling", "Form")
+    pairs = [(ast.unparse(n.args[0]), ast.unparse(n.args[1])) for n in ast.walk(ast.parse(src))
+             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr"]
+    lost = [k for k in keys for e, t in pairs if k in t and k not in e]
+    check("v2.2 injury signals keep their keywords in English", not lost, str(lost))
+    flows = (["session_prescriber.py", "--week", "next", "--json"], ["race_scoreboard.py"], ["injury_risk_detector.py"])
+    for args in flows:
+        nums = []
+        for lang in ("en", "th"):
+            r = subprocess.run([sys.executable, *args], cwd=tools, capture_output=True, text=True, encoding="utf-8",
+                               timeout=90, env={**os.environ, "P179_LANG": lang})
+            nums.append(sorted(re.findall(r"\d+(?:[.:]\d+)*", r.stdout)))
+        check(f"v2.2 {args[0]} gives the same numbers in English and Thai", nums[0] and nums[0] == nums[1])
+
     # Links in the public documents must lead somewhere
     broken = []
     for md in [*repo.glob("*.md"), *(repo / "docs").rglob("*.md")]:
@@ -1416,6 +1449,7 @@ def v20_tests():
     for route in ("brief", "week", "load", "race", "season"):
         r = subprocess.run([sys.executable, str(demo), route], capture_output=True, text=True, encoding="utf-8", timeout=60)
         check(f"v2.1 demo {route} runs without a Garmin account", r.returncode == 0 and len(r.stdout) > 300, r.stderr[-300:])
+        check(f"v2.1 demo {route} is fully in English", not thai.search(r.stdout), str(thai.findall(r.stdout)[:5]))
         if route == "brief":
             check("v2.1 demo brief shows body data, not N/A", "N/A" not in r.stdout and "Body Battery" in r.stdout)
     with tempfile.TemporaryDirectory() as home:
@@ -1425,7 +1459,7 @@ def v20_tests():
 
     # Real plan, real history
     rc, out = run_tool(["training_planner.py"])
-    check("v2 season plan has no week above the ACWR cap", rc == 0 and "สัปดาห์เกินเพดาน" not in out)
+    check("v2 season plan has no week above the ACWR cap", rc == 0 and "weeks above the ACWR cap" not in out)
     for args in (["race_scoreboard.py"], ["run_notes.py", "--list"], ["coach.py"], ["coach.py", "post", "--dry-run"], ["form_tracker.py"]):
         rc, out = run_tool(args)
         check(f"v2 flow: {' '.join(args)}", rc == 0, out[-200:])

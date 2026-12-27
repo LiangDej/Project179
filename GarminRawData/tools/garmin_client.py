@@ -38,6 +38,7 @@ import random
 import socket
 from datetime import datetime
 from pathlib import Path
+from i18n import tr
 from dotenv import load_dotenv
 
 logger = logging.getLogger(__name__)
@@ -108,11 +109,12 @@ def _load_credentials() -> tuple[str, str]:
     """
     if not SECURE_ENV_PATH.exists():
         raise FileNotFoundError(
-            f"\n❌ Credential file not found: {SECURE_ENV_PATH}\n\n"
+            tr(f"\n❌ Credential file not found: {SECURE_ENV_PATH}\n\n  Setup (from the project folder):\n    mkdir -p ~/.config/garmin-coach\n    cp skills/garmin_coach_mcp/.env.example ~/.config/garmin-coach/.env\n    # then put your username/password in ~/.config/garmin-coach/.env\n",
+               f"\n❌ Credential file not found: {SECURE_ENV_PATH}\n\n"
             "  Setup:\n"
             "    mkdir -p ~/.config/garmin-coach\n"
             "    cp AntiGravity/skills/garmin_coach_mcp/.env.example ~/.config/garmin-coach/.env\n"
-            "    # แล้วใส่ username/password ใน ~/.config/garmin-coach/.env\n"
+            "    # แล้วใส่ username/password ใน ~/.config/garmin-coach/.env\n")
         )
 
     load_dotenv(dotenv_path=SECURE_ENV_PATH, override=False)
@@ -122,8 +124,9 @@ def _load_credentials() -> tuple[str, str]:
 
     if not username or not password:
         raise ValueError(
-            f"❌ GARMIN_USERNAME หรือ GARMIN_PASSWORD ว่างเปล่าใน {SECURE_ENV_PATH}\n"
-            "  กรุณาตรวจสอบไฟล์ credential"
+            tr(f"❌ GARMIN_USERNAME or GARMIN_PASSWORD is empty in {SECURE_ENV_PATH}\n  Please check the credential file",
+               f"❌ GARMIN_USERNAME หรือ GARMIN_PASSWORD ว่างเปล่าใน {SECURE_ENV_PATH}\n"
+            "  กรุณาตรวจสอบไฟล์ credential")
         )
 
     return username, password
@@ -173,7 +176,8 @@ def garmin_get(fn, *args, **kwargs):
             # 429 Too Many Requests
             if "429" in err_str or "too many requests" in err_str or "rate limit" in err_str:
                 if attempt >= _MAX_RETRIES:
-                    logger.error(f"429 Rate limit: ล้มเหลวหลัง {_MAX_RETRIES} retries")
+                    logger.error(tr(f"429 Rate limit: failed after {_MAX_RETRIES} retries",
+                                    f"429 Rate limit: ล้มเหลวหลัง {_MAX_RETRIES} retries"))
                     raise
 
                 delay = min(_BASE_DELAY * (2 ** attempt), _MAX_DELAY)
@@ -191,7 +195,8 @@ def garmin_get(fn, *args, **kwargs):
             if ("401" in err_str or "unauthorized" in err_str or
                     "session" in err_str or "token" in err_str):
                 if attempt == 0:
-                    logger.warning("🔄 Session หมดอายุ — กำลัง re-login...")
+                    logger.warning(tr("🔄 Session expired — logging in again...",
+                                      "🔄 Session หมดอายุ — กำลัง re-login..."))
                     _client = None  # force fresh login
                     _client = _make_client()
                     fn = getattr(_client, fn.__name__)  # rebind method
@@ -214,8 +219,9 @@ def _make_client(mfa_code: str | None = None):
         from garminconnect import Garmin
     except ImportError:
         raise ImportError(
-            "❌ garminconnect library ไม่พบ\n"
-            "  pip install garminconnect --break-system-packages"
+            tr("❌ garminconnect library not found\n  python -m pip install -r requirements.txt",
+               "❌ garminconnect library ไม่พบ\n"
+            "  pip install garminconnect --break-system-packages")
         )
 
     username, password = _load_credentials()
@@ -232,13 +238,15 @@ def _make_client(mfa_code: str | None = None):
         if mfa_code:
             return mfa_code
         if sys.stdin.isatty():
-            return input("🔐 Garmin ต้องการ MFA/2FA code (เช็คอีเมล/แอป authenticator): ").strip()
+            return input(tr("🔐 Garmin needs an MFA/2FA code (check your email/authenticator app): ",
+                            "🔐 Garmin ต้องการ MFA/2FA code (เช็คอีเมล/แอป authenticator): ")).strip()
         raise RuntimeError(
-            "❌ Garmin account นี้เปิด MFA/2FA — ต้อง login ครั้งแรกแบบ interactive ก่อน\n"
+            tr("❌ This Garmin account uses MFA/2FA — the first login must be interactive\n  Run this in your own terminal (not through an AI agent):\n    cd GarminRawData/tools && ../../.venv/bin/python garmin_client.py --mfa <code from email/app>\n  After the first login the session token is saved in the tokenstore —\n  every tool/AI agent can then restore this session without asking for MFA again",
+               "❌ Garmin account นี้เปิด MFA/2FA — ต้อง login ครั้งแรกแบบ interactive ก่อน\n"
             "  รันคำสั่งนี้จาก terminal จริงของคุณเอง (ไม่ใช่ผ่าน AI agent):\n"
             "    cd GarminRawData/tools && ../../.venv/bin/python3.13 garmin_client.py --mfa <code จากอีเมล/แอป>\n"
             "  หลัง login สำเร็จครั้งแรก session token จะถูกเก็บไว้ใน tokenstore —\n"
-            "  ทุก tool/AI agent ครั้งต่อไปจะ restore session นี้ได้เลยโดยไม่ต้องขอ MFA ซ้ำ"
+            "  ทุก tool/AI agent ครั้งต่อไปจะ restore session นี้ได้เลยโดยไม่ต้องขอ MFA ซ้ำ")
         )
 
     client = Garmin(username, password, prompt_mfa=_prompt_mfa)
@@ -249,24 +257,26 @@ def _make_client(mfa_code: str | None = None):
         logger.info("✅ Garmin session restored from tokenstore")
         return client
     except Exception as e:
-        logger.info(f"Session restore ไม่ได้ ({e}) — กำลัง fresh login...")
+        logger.info(tr(f"Could not restore session ({e}) — doing a fresh login...",
+                       f"Session restore ไม่ได้ ({e}) — กำลัง fresh login..."))
 
     # Fresh login
     try:
         client.login()
-        logger.info("✅ Garmin fresh login สำเร็จ")
+        logger.info(tr("✅ Garmin fresh login succeeded", "✅ Garmin fresh login สำเร็จ"))
     except Exception as e:
         raise RuntimeError(
-            f"❌ Garmin login ล้มเหลว: {e}\n"
-            "  ตรวจสอบ username/password ใน ~/.config/garmin-coach/.env"
+            tr(f"❌ Garmin login failed: {e}\n  Check username/password in ~/.config/garmin-coach/.env",
+               f"❌ Garmin login ล้มเหลว: {e}\n"
+            "  ตรวจสอบ username/password ใน ~/.config/garmin-coach/.env")
         )
 
     # บันทึก token ลง tokenstore directory
     try:
         client.garth.dump(str(SESSION_DIR))
-        logger.info(f"💾 Session token บันทึกที่ {SESSION_DIR}")
+        logger.info(tr(f"💾 Session token saved to {SESSION_DIR}", f"💾 Session token บันทึกที่ {SESSION_DIR}"))
     except Exception as e:
-        logger.warning(f"⚠️  บันทึก session token ไม่ได้: {e}")
+        logger.warning(tr(f"⚠️  Could not save session token: {e}", f"⚠️  บันทึก session token ไม่ได้: {e}"))
 
     return client
 
@@ -291,7 +301,8 @@ def invalidate_session():
     """Force re-login ครั้งถัดไป (เรียกเมื่อพบ 401 หรือ session error)"""
     global _client
     _client = None
-    logger.info("Session invalidated — จะ re-login ในครั้งถัดไป")
+    logger.info(tr("Session invalidated — will log in again next time",
+                   "Session invalidated — จะ re-login ในครั้งถัดไป"))
 
 
 # ---------------------------------------------------------------------------
@@ -527,7 +538,8 @@ def get_health_cached(client, date_str: str, force_refresh: bool = False) -> dic
             logger.info(f"✅ Wellness fetched live: {date_str}")
             return flat
         except Exception as e:
-            logger.warning(f"⚠️  API ไม่พร้อม ({e}) — ลอง fallback wellness master...")
+            logger.warning(tr(f"⚠️  API not available ({e}) — trying the saved wellness data...",
+                              f"⚠️  API ไม่พร้อม ({e}) — ลอง fallback wellness master..."))
 
     master = _load_wellness_day(date_str)
     if master and master.get("snapshots"):
@@ -535,7 +547,8 @@ def get_health_cached(client, date_str: str, force_refresh: bool = False) -> dic
         flat["_source"] = "cache" if need_refresh else "wellness"
         return flat
 
-    logger.error(f"❌ ไม่มีข้อมูล wellness สำหรับ {date_str} ทั้ง live และ master")
+    logger.error(tr(f"❌ No wellness data for {date_str}, live or saved",
+                    f"❌ ไม่มีข้อมูล wellness สำหรับ {date_str} ทั้ง live และ master"))
     return {
         "date":        date_str,
         "body_battery": None,
@@ -653,7 +666,8 @@ def get_laps_cached(client, activity_id: int, force_refresh: bool = False) -> di
         return data
 
     except Exception as e:
-        logger.warning(f"⚠️  API ไม่พร้อม ({e}) — ลอง fallback lap cache...")
+        logger.warning(tr(f"⚠️  API not available ({e}) — trying the lap cache...",
+                          f"⚠️  API ไม่พร้อม ({e}) — ลอง fallback lap cache..."))
         stale = _load_lap_cache(activity_id)
         if stale:
             path = _lap_cache_path(activity_id)
@@ -662,7 +676,8 @@ def get_laps_cached(client, activity_id: int, force_refresh: bool = False) -> di
             logger.warning(f"📦 Using stale lap cache ({age_h:.1f}h old): activity {activity_id}")
             return stale
 
-        logger.error(f"❌ ไม่มี lap data สำหรับ activity {activity_id}")
+        logger.error(tr(f"❌ No lap data for activity {activity_id}",
+                        f"❌ ไม่มี lap data สำหรับ activity {activity_id}"))
         return {
             "activity_id": activity_id,
             "lap_count":   0,
@@ -705,4 +720,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     invalidate_session()
     get_client(mfa_code=args.mfa)
-    print("✅ Login สำเร็จ — session token บันทึกแล้ว ใช้ tool อื่นได้เลยโดยไม่ต้องขอ MFA อีก")
+    print(tr("✅ Login succeeded — session token saved; every other tool works now without MFA",
+             "✅ Login สำเร็จ — session token บันทึกแล้ว ใช้ tool อื่นได้เลยโดยไม่ต้องขอ MFA อีก"))

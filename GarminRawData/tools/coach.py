@@ -21,6 +21,7 @@ import sys
 import time
 from datetime import date
 from pathlib import Path
+from i18n import tr
 
 from coach_rules import RULES
 from run_notes import save_note
@@ -43,7 +44,8 @@ def _run(cmd: list, **kw) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, *cmd], cwd=TOOLS_DIR, stdin=subprocess.DEVNULL,
                               timeout=STEP_TIMEOUT_S, **kw)
     except subprocess.TimeoutExpired:
-        print(f"⚠️  {Path(cmd[0]).name} ไม่ตอบใน {STEP_TIMEOUT_S} วินาที")
+        print(tr(f"⚠️  {Path(cmd[0]).name} did not finish in {STEP_TIMEOUT_S} seconds",
+                 f"⚠️  {Path(cmd[0]).name} ไม่ตอบใน {STEP_TIMEOUT_S} วินาที"))
         return subprocess.CompletedProcess(cmd, 124, "", "")
 
 
@@ -54,8 +56,10 @@ def sync() -> bool:
         r = _run(j, capture_output=True, text=True)
         if r.returncode:
             ok = False
-            tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or ["ไม่ทราบสาเหตุ"]
-            print(f"⚠️  sync {Path(j[0]).stem} ไม่สำเร็จ: {tail[0]} — ตัวเลขด้านล่างอาจเก่า")
+            tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [tr("unknown reason",
+                                                                                 "ไม่ทราบสาเหตุ")]
+            print(tr(f"⚠️  sync {Path(j[0]).stem} failed: {tail[0]} — the numbers below may be old",
+                     f"⚠️  sync {Path(j[0]).stem} ไม่สำเร็จ: {tail[0]} — ตัวเลขด้านล่างอาจเก่า"))
     if ok:
         STAMP.parent.mkdir(parents=True, exist_ok=True)
         STAMP.touch()
@@ -72,7 +76,8 @@ def run_route(name: str, extra: list, dry: bool = False) -> int:
     if dry:
         print(f"{name}: sync={route['sync']}")
         for s in route["steps"]:
-            print(f"   {s['tool']} {' '.join(s.get('args', []))}" + (f"   (เฉพาะ {s['when']})" if s.get("when") else ""))
+            print(f"   {s['tool']} {' '.join(s.get('args', []))}" + (tr(f"   (only for {s['when']})",
+                                                                        f"   (เฉพาะ {s['when']})") if s.get("when") else ""))
         return 0
     age = time.time() - STAMP.stat().st_mtime if STAMP.exists() else None
     if sync_needed(route["sync"], age):
@@ -82,36 +87,38 @@ def run_route(name: str, extra: list, dry: bool = False) -> int:
         first = steps.pop(0)
         r = _run([first["tool"], *first.get("args", []), *extra], stdout=subprocess.PIPE, text=True)
         if r.returncode:
-            print(f"❌ {first['tool']} ไม่สำเร็จ — หยุดตรงนี้")
+            print(tr(f"❌ {first['tool']} failed — stopping here", f"❌ {first['tool']} ไม่สำเร็จ — หยุดตรงนี้"))
             return 1
         result = json.loads(r.stdout)
         tags, extra = result.get("tags", []), []
-        print(f"\n📌 ประเภท: {' + '.join(tags) or ('cross-training' if 'cross_training' in result else 'easy')}")
+        print(tr(f"\n📌 Type: {' + '.join(tags) or ('cross-training' if 'cross_training' in result else 'easy')}",
+                 f"\n📌 ประเภท: {' + '.join(tags) or ('cross-training' if 'cross_training' in result else 'easy')}"))
         if "cross_training" in result:
             print(json.dumps(result["cross_training"], ensure_ascii=False, indent=1))
         steps = pick(steps, tags)
     for i, s in enumerate(steps):
         r = _run([s["tool"], *s.get("args", []), *(extra if i == 0 else [])])
         if r.returncode:
-            print(f"❌ {s['tool']} ไม่สำเร็จ (exit {r.returncode})")
+            print(tr(f"❌ {s['tool']} failed (exit {r.returncode})",
+                     f"❌ {s['tool']} ไม่สำเร็จ (exit {r.returncode})"))
             worst = 1
     return worst
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Project 179 coach — one question, one route",
-                                epilog="  ".join(f"{k} = {v['help']}" for k, v in ROUTES.items()))
+                                epilog="  ".join(f"{k} = {tr(v['help'], v['help_th'])}" for k, v in ROUTES.items()))
     p.add_argument("route", nargs="?", choices=list(ROUTES))
     p.add_argument("--dry-run", action="store_true")
     a, extra = p.parse_known_args()
     if not a.route:
         for k, v in ROUTES.items():
-            print(f"   {k:<8} {v['help']}  —  {' / '.join(v['ask'])}")
+            print(f"   {k:<8} {tr(v['help'], v['help_th'])}  —  {' / '.join(tr(v['ask'], v['ask_th']))}")
         return 0
     if a.route == "post":
         n = argparse.ArgumentParser(prog="coach.py post")
         n.add_argument("--id")
-        n.add_argument("--date", default=date.today().isoformat(), help="วันที่ของบันทึก")
+        n.add_argument("--date", default=date.today().isoformat(), help=tr("date of the note", "วันที่ของบันทึก"))
         for flag in ("--knee", "--belt", "--gels"):
             n.add_argument(flag, type=float)
         n.add_argument("--note")

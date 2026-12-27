@@ -25,6 +25,7 @@ Usage:
 import sys, os, json, math, argparse
 from datetime import date, timedelta
 from pathlib import Path
+from i18n import tr
 
 TOOLS_DIR = Path(__file__).parent
 BASE_DIR  = TOOLS_DIR.parent
@@ -314,7 +315,8 @@ def main():
 
     print(f"📊 Current Status:")
     print(f"   Acclimation score (14d) : {r['score']}  {status_emoji} {r['status']}")
-    print(f"   วิ่ง outdoor ใน 14 วัน   : {r["sessions_14d"]} วัน  (ต้องมี ≥{HEAT['sessions_good']} ถึงนับว่าชินร้อน)")
+    print(tr(f"   Outdoor runs in 14 days : {r['sessions_14d']} days  (needs ≥{HEAT['sessions_good']} to count as heat-adapted)",
+             f"   วิ่ง outdoor ใน 14 วัน   : {r["sessions_14d"]} วัน  (ต้องมี ≥{HEAT['sessions_good']} ถึงนับว่าชินร้อน)"))
     print(f"   TRIMP 7d (plain)        : {r['trimp_7d']:.0f}")
     print(f"   TRIMP 7d (heat-adj)     : {r['h_trimp_7d']:.0f}  (+{r['heat_bonus_7d']:.0f} heat bonus)")
     print()
@@ -322,11 +324,13 @@ def main():
     print(f"💓 Cardiovascular Protection:")
     print(f"   Estimated PV expansion  : ~{r['pv_benefit']:.1f}%  (target ~8–10%)")
     print(f"   Heat pace protection    : ~+{r['pv_perf']:.1f}% in hot races (offsets part of 6–8% heat penalty)")
-    print(f"      ℹ️  benefit ชัดเจนเฉพาะแข่งร้อน — ถ้า A-race เป็นแข่งอากาศเย็น carry-over ยังถกเถียงอยู่ (~0–3%)")
+    print(tr(f"      ℹ️  The benefit is clear only for hot races — for a cool A-race the carry-over is still debated (~0–3%)",
+             f"      ℹ️  benefit ชัดเจนเฉพาะแข่งร้อน — ถ้า A-race เป็นแข่งอากาศเย็น carry-over ยังถกเถียงอยู่ (~0–3%)"))
     print()
 
     print(f"📅 Weekly Heat Load (last 8 weeks):")
-    print(f"   {'สัปดาห์':<12} {'TRIMP':>7} {'Heat-TRIMP':>11} {'Bonus':>7}  WBGT")
+    print(tr(f"   {'week':<12} {'TRIMP':>7} {'Heat-TRIMP':>11} {'Bonus':>7}  WBGT",
+             f"   {'สัปดาห์':<12} {'TRIMP':>7} {'Heat-TRIMP':>11} {'Bonus':>7}  WBGT"))
     print(f"   {'─'*50}")
     
     # Display in reverse for correct chronology
@@ -341,9 +345,11 @@ def main():
         print(f"   Days to race          : {r['days_to_race']}d ({RACE_DATE})")
         print(f"   Acclimation score now : {r['score']}")
         if r["cool_race"]:
-            print(f"   Score on race day     : ~{r['score_race_day']:.0f}  (สนามเย็น {RACE_TEMP}°C — heat acclimation ไม่ใช่ตัวจำกัด, decay ตามธรรมชาติ)")
+            print(tr(f"   Score on race day     : ~{r['score_race_day']:.0f}  (cool course {RACE_TEMP}°C — heat acclimation is not the limiter, natural decay)",
+                     f"   Score on race day     : ~{r['score_race_day']:.0f}  (สนามเย็น {RACE_TEMP}°C — heat acclimation ไม่ใช่ตัวจำกัด, decay ตามธรรมชาติ)"))
         else:
-            print(f"   Score on race day     : ~{r['score_race_day']:.0f}  (ยังซ้อมในอากาศร้อน → คงไว้ได้)")
+            print(tr(f"   Score on race day     : ~{r['score_race_day']:.0f}  (still training in heat → maintained)",
+                     f"   Score on race day     : ~{r['score_race_day']:.0f}  (ยังซ้อมในอากาศร้อน → คงไว้ได้)"))
         print()
 
         print(f"   Pace protection on race day : ~+{r['pv_race_perf']:.1f}% pace protection")

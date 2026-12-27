@@ -23,6 +23,7 @@ import math
 import argparse
 from pathlib import Path
 from datetime import date, timedelta
+from i18n import tr
 
 BASE_DIR = Path(__file__).parent.parent
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
@@ -162,17 +163,20 @@ def pmc_confidence(activities, today=None):
             except Exception:
                 pass
     if not dates:
-        return 0, "NONE", "⚠️  ไม่พบ activity history เลย — CTL/ATL/TSB ยังไม่มีความหมาย ให้ดู RPE/pace แทน"
+        return 0, "NONE", tr("⚠️  No activity history at all — CTL/ATL/TSB mean nothing yet; use RPE/pace instead",
+                             "⚠️  ไม่พบ activity history เลย — CTL/ATL/TSB ยังไม่มีความหมาย ให้ดู RPE/pace แทน")
     days_history = (today - min(dates)).days
     if days_history < 14:
         return days_history, "LOW", (
-            f"⚠️  มีประวัติแค่ {days_history} วัน — CTL/TSB ยังไม่น่าเชื่อถือเลย "
-            f"(ต้องการ ~42 วันขึ้นไปถึงจะเริ่มนิ่ง) อย่าเพิ่ง prescribe จากตัวเลขพวกนี้ ให้ดู RPE/pace/BB แทนไปก่อน"
+            tr(f"⚠️  Only {days_history} days of history — CTL/TSB are not reliable yet (they need ~42 days to settle). Do not prescribe from these numbers; use RPE/pace/BB for now",
+               f"⚠️  มีประวัติแค่ {days_history} วัน — CTL/TSB ยังไม่น่าเชื่อถือเลย "
+            f"(ต้องการ ~42 วันขึ้นไปถึงจะเริ่มนิ่ง) อย่าเพิ่ง prescribe จากตัวเลขพวกนี้ ให้ดู RPE/pace/BB แทนไปก่อน")
         )
     elif days_history < 42:
         return days_history, "WARMUP", (
-            f"🟡 มีประวัติ {days_history}/42 วัน — CTL ยังไม่ converge เต็มที่ "
-            f"ตัวเลขน่าจะยังต่ำกว่าความฟิตจริง อย่าตกใจถ้า CTL ดูต่ำ"
+            tr(f"🟡 {days_history}/42 days of history — CTL has not fully converged; it probably still reads below your real fitness, so do not worry if it looks low",
+               f"🟡 มีประวัติ {days_history}/42 วัน — CTL ยังไม่ converge เต็มที่ "
+            f"ตัวเลขน่าจะยังต่ำกว่าความฟิตจริง อย่าตกใจถ้า CTL ดูต่ำ")
         )
     return days_history, "OK", None
 
@@ -180,17 +184,18 @@ def pmc_confidence(activities, today=None):
 def tsb_label(tsb):
     """Classify TSB (Form) into training state."""
     if tsb > 25:
-        return "🏁 Race Ready — พร้อมแข่ง ร่างกายฟิตและพัก"
+        return tr("🏁 Race Ready — fit and rested", "🏁 Race Ready — พร้อมแข่ง ร่างกายฟิตและพัก")
     elif tsb > 10:
-        return "✅ Fresh — พักพอ เหมาะซ้อม Quality"
+        return tr("✅ Fresh — rested, good for Quality", "✅ Fresh — พักพอ เหมาะซ้อม Quality")
     elif tsb > 0:
-        return "🟢 Neutral — สมดุล ซ้อมได้ตามปกติ"
+        return tr("🟢 Neutral — balanced, train as normal", "🟢 Neutral — สมดุล ซ้อมได้ตามปกติ")
     elif tsb > -10:
-        return "🟡 Productive — Fitness กำลังสร้าง ยอมรับได้"
+        return tr("🟡 Productive — building fitness, acceptable", "🟡 Productive — Fitness กำลังสร้าง ยอมรับได้")
     elif tsb > -25:
-        return "⚠️  Overreaching — เริ่มล้าสะสม ลด Volume ลง"
+        return tr("⚠️  Overreaching — fatigue building up, cut volume",
+                  "⚠️  Overreaching — เริ่มล้าสะสม ลด Volume ลง")
     else:
-        return "🔴 Overtraining — พักทันที หยุดซ้อมหนัก"
+        return tr("🔴 Overtraining — rest now, stop hard training", "🔴 Overtraining — พักทันที หยุดซ้อมหนัก")
 
 
 def print_pmc_table(pmc_series, lookback=14):
@@ -216,7 +221,24 @@ def race_plan_targets():
             _title += f" ({_race['goal_label']})"
     except Exception:
         _title = "RACE PLAN — CTL Targets"
-    print(f"""
+    print(tr(f"""
+{'='*65}
+🏁 {_title}
+{'='*65}
+  Phase              | Target CTL | Justification
+  ─────────────────────────────────────────────────
+  Base Building      | 55–65      | Aerobic foundation
+  Quality Phase      | 65–75      | Lactate threshold work
+  Race Specific      | 70–80      | Peak load before taper
+  Taper (10d before) | 55–65      | TSB +10 to +25 = Race Ready
+  Race Day           | 60–70      | CTL maintained, ATL drops
+  ─────────────────────────────────────────────────
+  Notes:
+  • Build CTL by no more than +3–5 a week (JD: add volume in steps, hold each 3–4 weeks)
+  • If TSB stays below -30 for 2 weeks → cut volume at once
+  • Target Race Day TSB: +10 to +25 (fresh, not sluggish)
+{'='*65}""",
+             f"""
 {'='*65}
 🏁 {_title}
 {'='*65}
@@ -232,15 +254,17 @@ def race_plan_targets():
   • สร้าง CTL ไม่เกิน +3–5 ต่อสัปดาห์ (JD: เพิ่ม volume ทีละขั้น คงระดับ 3–4 สัปดาห์)
   • ถ้า TSB ต่ำกว่า -30 ต่อเนื่อง 2 สัปดาห์ → ลด Volume ทันที
   • Target Race Day TSB: +10 ถึง +25 (Fresh แต่ไม่ sluggish)
-{'='*65}""")
+{'='*65}"""))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--days",      type=int, default=42,
-                        help="จำนวนวันที่แสดงใน PMC table (default: 42)")
+                        help=tr("number of days in the PMC table (default: 42)",
+                                "จำนวนวันที่แสดงใน PMC table (default: 42)"))
     parser.add_argument("--race-plan", action="store_true",
-                        help="แสดง CTL target สำหรับ A-race ปัจจุบัน")
+                        help=tr("show CTL targets for the current A-race",
+                                "แสดง CTL target สำหรับ A-race ปัจจุบัน"))
     args = parser.parse_args()
 
     activities = load_activities()
@@ -274,13 +298,14 @@ def main():
         arrow = "↑" if ctl_delta > 0 else "↓"
         print(f"  📈 CTL 7-day Δ   : {arrow}{abs(ctl_delta):.1f}  ", end="")
         if ctl_delta > 5:
-            print("⚠️  เพิ่มเร็วเกินไป — เสี่ยง Overreaching")
+            print(tr("⚠️  Rising too fast — risk of overreaching", "⚠️  เพิ่มเร็วเกินไป — เสี่ยง Overreaching"))
         elif ctl_delta < -5:
-            print("ℹ️  ลดลงเร็ว — ปกติช่วง taper/recovery")
+            print(tr("ℹ️  Falling fast — normal in taper/recovery", "ℹ️  ลดลงเร็ว — ปกติช่วง taper/recovery"))
         elif ctl_delta > 0:
-            print("✅ กำลังสร้าง Fitness อย่างปลอดภัย")
+            print(tr("✅ Building fitness safely", "✅ กำลังสร้าง Fitness อย่างปลอดภัย"))
         else:
-            print("🔵 CTL ลดลง (Taper หรือ Recovery สัปดาห์นี้)")
+            print(tr("🔵 CTL is falling (taper or recovery this week)",
+                     "🔵 CTL ลดลง (Taper หรือ Recovery สัปดาห์นี้)"))
 
     print_pmc_table(pmc_series, lookback=min(args.days, len(pmc_series)))
 
@@ -306,7 +331,8 @@ def main():
                 proj_ctl = proj_ctl * (1 - K_CTL) + avg_7d_tss * K_CTL
                 proj_atl = proj_atl * (1 - K_ATL) + avg_7d_tss * K_ATL
             proj_tsb = proj_ctl - proj_atl
-            print(f"     {name}: {delta} วัน | proj CTL {proj_ctl:.1f} | TSB {proj_tsb:+.1f} {tsb_label(proj_tsb)[:20]}")
+            print(tr(f"     {name}: {delta} days | proj CTL {proj_ctl:.1f} | TSB {proj_tsb:+.1f} {tsb_label(proj_tsb)[:20]}",
+                     f"     {name}: {delta} วัน | proj CTL {proj_ctl:.1f} | TSB {proj_tsb:+.1f} {tsb_label(proj_tsb)[:20]}"))
 
     if args.race_plan:
         race_plan_targets()

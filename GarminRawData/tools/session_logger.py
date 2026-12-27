@@ -23,6 +23,7 @@ import json
 import argparse
 from pathlib import Path
 from datetime import datetime, date, timedelta
+from i18n import tr
 
 BASE_DIR   = Path(__file__).parent.parent
 TOOLS_DIR  = Path(__file__).parent
@@ -379,8 +380,10 @@ def _annotate_laps_interactive(laps: list, session_type: str, is_treadmill: bool
 # ---------------------------------------------------------------------------
 
 def _prompt_treadmill_phases() -> list | None:
-    print("\n🏃 Treadmill Session — กรอก phases จากหน้าจอลู่วิ่ง")
-    print("   Format: speed1xkm1,speed2xkm2,...  เช่น  8.4x2,11.2x6,8.4x2")
+    print(tr("\n🏃 Treadmill Session — enter the phases shown on the treadmill",
+             "\n🏃 Treadmill Session — กรอก phases จากหน้าจอลู่วิ่ง"))
+    print(tr("   Format: speed1xkm1,speed2xkm2,...  e.g.  8.4x2,11.2x6,8.4x2",
+             "   Format: speed1xkm1,speed2xkm2,...  เช่น  8.4x2,11.2x6,8.4x2"))
     raw = input("   Phases (Enter=skip): ").strip()
     if not raw:
         return None
@@ -630,7 +633,8 @@ def auto_log(activity_id: int, activity_data: dict, session_result: dict, date_s
         non_interactive = bool(session_result.get("_rep_speeds_override")) or not sys.stdin.isatty()
         if not non_interactive:
             print(f"\n📝 Session Master — log quality session {activity_id}")
-            print("   (Enter ข้ามได้ถ้าไม่ต้องการ log ตอนนี้)")
+            print(tr("   (press Enter to skip if you do not want to log it now)",
+                     "   (Enter ข้ามได้ถ้าไม่ต้องการ log ตอนนี้)"))
             confirm = input("   Log to sessions_master? [Y/n]: ").strip().lower()
             if confirm == "n":
                 return
@@ -640,7 +644,7 @@ def auto_log(activity_id: int, activity_data: dict, session_result: dict, date_s
             for k, (t, desc) in SESSION_TYPES.items():
                 marker = " ◀" if t == session_type else ""
                 print(f"   [{k}] {t:<12} — {desc}{marker}")
-            choice = input("   เลือก (Enter=keep): ").strip()
+            choice = input(tr("   Choose (Enter=keep): ", "   เลือก (Enter=keep): ")).strip()
             if choice in SESSION_TYPES:
                 session_type = SESSION_TYPES[choice][0]
         else:
@@ -709,7 +713,8 @@ def batch_import_easy(since_date: str | None = None):
         easy_acts.append(a)
 
     easy_acts.sort(key=lambda a: a.get("startTimeLocal", ""))
-    print(f"\n📦 Batch import easy runs ตั้งแต่ {cutoff} — พบ {len(easy_acts)} sessions")
+    print(tr(f"\n📦 Batch import easy runs since {cutoff} — found {len(easy_acts)} sessions",
+             f"\n📦 Batch import easy runs ตั้งแต่ {cutoff} — พบ {len(easy_acts)} sessions"))
 
     try:
         client = get_client()
@@ -747,7 +752,7 @@ def batch_import_easy(since_date: str | None = None):
 def print_list(master: dict):
     sessions = master.get("sessions", [])
     if not sessions:
-        print("ไม่มีข้อมูลใน sessions_master.json")
+        print(tr("No data in sessions_master.json", "ไม่มีข้อมูลใน sessions_master.json"))
         return
     print(f"\n{'='*68}")
     print(f"📚 SESSION MASTER — {len(sessions)} sessions")
@@ -796,7 +801,7 @@ def print_weeks(master: dict, n_weeks: int = 12):
     from collections import defaultdict as _dd
     sessions = master.get("sessions", [])
     if not sessions:
-        print("ไม่มีข้อมูล session")
+        print(tr("No session data", "ไม่มีข้อมูล session"))
         return
 
     by_week: dict[str, dict] = _dd(lambda: {"km": 0.0, "q": 0, "sessions": 0, "types": []})
@@ -827,7 +832,8 @@ def print_weeks(master: dict, n_weeks: int = 12):
     if _target:
         print(f"   Current plan target: {_target} km/week")
     print(f"{'='*68}")
-    print(f"  {'สัปดาห์':<12} {'km':>7} {'sessions':>9} {'quality':>8}  types")
+    print(tr(f"  {'week':<12} {'km':>7} {'sessions':>9} {'quality':>8}  types",
+             f"  {'สัปดาห์':<12} {'km':>7} {'sessions':>9} {'quality':>8}  types"))
     print(f"  {'─'*60}")
 
     for ws in sorted_weeks:
@@ -886,7 +892,7 @@ def main():
     else:
         candidates = [a for a in activities if a.get("activityId") == args.id]
         if not candidates:
-            print(f"❌ ไม่พบ activity ID {args.id}")
+            print(tr(f"❌ Activity ID {args.id} not found", f"❌ ไม่พบ activity ID {args.id}"))
             return
         activity = candidates[0]
 
@@ -898,7 +904,7 @@ def main():
     print(f"\n📡 Activity: {act_id} | {dt_str} | {dist_km}km | HR {avg_hr}")
 
     if _is_logged(act_id, master):
-        print(f"⚠️  Activity {act_id} ถูก log แล้ว")
+        print(tr(f"⚠️  Activity {act_id} is already logged", f"⚠️  Activity {act_id} ถูก log แล้ว"))
         return
 
     # Detect type suggestion
@@ -907,7 +913,7 @@ def main():
     for k, (t, desc) in SESSION_TYPES.items():
         marker = " ◀" if t == auto_type else ""
         print(f"   [{k}] {t:<12} — {desc}{marker}")
-    choice = input("   เลือก (Enter=suggested): ").strip()
+    choice = input(tr("   Choose (Enter=suggested): ", "   เลือก (Enter=suggested): ")).strip()
     session_type = SESSION_TYPES.get(choice, (auto_type, ""))[0] if choice in SESSION_TYPES else auto_type
 
     try:

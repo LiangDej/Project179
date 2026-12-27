@@ -14,6 +14,7 @@ from __future__ import annotations
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from i18n import tr
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
@@ -52,9 +53,11 @@ def pain_now(today: date | None = None, notes: dict | None = None, status: str |
     out = {"score": score, "date": day}
     zeros = [s for _, s in scored[-rule["clear_zero_days"]:]]
     if len(zeros) == rule["clear_zero_days"] and not any(zeros):
-        return {**out, "level": "none", "why": f"0/10 ติดกัน {len(zeros)} วันที่บันทึก"}
+        return {**out, "level": "none", "why": tr(f"0/10 for {len(zeros)} recorded days in a row",
+                                                  f"0/10 ติดกัน {len(zeros)} วันที่บันทึก")}
     recent = "mild" if any(level_of(s) != "none" for _, s in scored) else "none"
-    return {**out, "level": worst(status, level_of(score), recent), "why": f"{score:g}/10 เมื่อ {day}"}
+    return {**out, "level": worst(status, level_of(score), recent), "why": tr(f"{score:g}/10 on {day}",
+                                                                              f"{score:g}/10 เมื่อ {day}")}
 
 
 def week_state(today: date | None = None) -> dict:

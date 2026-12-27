@@ -77,7 +77,7 @@ Pace และ HR zone ไม่ได้เก็บไว้ที่ไหน
 | **แข่ง** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
 | **ข้อมูล** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
 | **สูตรกลาง** | `vdot_math.py` · `treadmill_pace_model.py` · `bangkok_climate.py` |
-| **ตัวช่วย** | `get_python.sh` · `check_before_push.sh` |
+| **ตัวช่วย** | `i18n.py` (ผลลัพธ์อังกฤษ/ไทย) · `get_python.sh` · `check_before_push.sh` |
 
 **นอก `tools/`:** `scripts/demo.py` ลองเล่นด้วยข้อมูลสมมติ, `scripts/doctor.py` ตรวจการติดตั้ง, `fetch_incremental.py` และ `fetch_wellness.py` คือตัว sync ที่ `coach.py` เรียก, `fetch_partner_wellness.py` ดึงบัญชีที่สองแบบแยกขาดจากกัน
 

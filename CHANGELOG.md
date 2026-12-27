@@ -2,6 +2,20 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [2.2] — 2026-12-27
+
+### Added
+- **English output.** Every tool prints English by default, or Thai with `"language": "th"` in `athlete.json` (or `P179_LANG=th`). Why: the README was English but the first thing a visitor ran answered in Thai.
+- `i18n.py`: each message is written in both languages side by side, so they cannot drift apart.
+
+### Changed
+- **Thai users: add `"language": "th"` to `athlete.json`** to keep Thai output.
+- Route descriptions and the example season plan are in English; routes keep their Thai text.
+- The README says that weather defaults to Bangkok.
+
+### Prevention
+- Tests fail when a message is in Thai only, when the demo prints Thai, or when the two languages show different numbers.
+
 ## [2.1] — 2026-12-27
 
 Makes the project usable by someone who has never seen it.

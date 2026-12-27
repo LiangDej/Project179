@@ -17,6 +17,7 @@ import json
 import os
 from datetime import date
 from pathlib import Path
+from i18n import tr
 
 NOTES_FILE = Path(__file__).resolve().parent.parent / "run_notes.json"
 FIELDS = ("knee", "belt_kmh", "gels", "note")
@@ -36,7 +37,7 @@ def save_note(day: str, path: Path | None = None, **fields) -> dict:
     date.fromisoformat(day)
     knee = fields.get("knee")
     if knee is not None and not 0 <= knee <= 10:
-        raise ValueError("knee ต้องเป็น 0–10")
+        raise ValueError(tr("knee must be 0–10", "knee ต้องเป็น 0–10"))
     notes = load_notes(path)
     notes.setdefault(day, {}).update({k: v for k, v in fields.items() if k in FIELDS and v is not None})
     tmp = path.with_suffix(".tmp")
@@ -46,8 +47,10 @@ def save_note(day: str, path: Path | None = None, **fields) -> dict:
 
 
 def _fmt(day: str, n: dict) -> str:
-    parts = [f"เข่า {n['knee']:g}/10" if "knee" in n else "", f"ลู่ {n['belt_kmh']} km/h" if "belt_kmh" in n else "",
-             f"เจล {n['gels']:g}" if "gels" in n else "", n.get("note", "")]
+    parts = [tr(f"knee {n['knee']:g}/10",
+                f"เข่า {n['knee']:g}/10") if "knee" in n else "", tr(f"belt {n['belt_kmh']} km/h",
+                                                                 f"ลู่ {n['belt_kmh']} km/h") if "belt_kmh" in n else "",
+             tr(f"gels {n['gels']:g}", f"เจล {n['gels']:g}") if "gels" in n else "", n.get("note", "")]
     return f"   {day}  " + " | ".join(p for p in parts if p)
 
 
@@ -63,9 +66,10 @@ def main():
     fields = {k: getattr(a, k) for k in FIELDS}
     if not a.list:
         if all(v is None for v in fields.values()):
-            p.error("ใส่อย่างน้อยหนึ่งค่า: --knee --belt --gels --note")
+            p.error(tr("give at least one value: --knee --belt --gels --note",
+                       "ใส่อย่างน้อยหนึ่งค่า: --knee --belt --gels --note"))
         try:
-            print("✅ บันทึกแล้ว\n" + _fmt(a.date, save_note(a.date, **fields)))
+            print(tr("✅ Saved\n", "✅ บันทึกแล้ว\n") + _fmt(a.date, save_note(a.date, **fields)))
         except ValueError as e:
             p.error(str(e))
         return

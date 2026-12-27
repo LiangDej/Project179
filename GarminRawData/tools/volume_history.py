@@ -22,6 +22,7 @@ import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from i18n import tr
 
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
@@ -200,7 +201,7 @@ def main():
         for r in rows:
             ac = "-" if r["acwr"] is None else f"{r['acwr']:.2f}"
             flag = " 🔴" if r["acwr"] and r["acwr"] > ACWR_HIGH and not r["partial"] else ""
-            tag = " (สัปดาห์นี้ ยังไม่จบ)" if r["partial"] else ""
+            tag = tr(" (this week, not finished)", " (สัปดาห์นี้ ยังไม่จบ)") if r["partial"] else ""
             print(f"   {r['week']:<11} {r['km']:>6} {r['runs']:>5} {ac:>5} {r['km_above_e']:>6}{flag}{tag}")
     else:
         rows = tm_speed(a.tm_speed, a.tol, a.since, live)
@@ -211,7 +212,7 @@ def main():
         for r in rows:
             print(f"   {r['date']:<11} {r['kmh']:>5} {r['min']:>4} {r['avg_hr']:>4} {r['max_hr']:>4}")
         if not rows:
-            print("   (ไม่มีรันที่ตรงเงื่อนไข)")
+            print(tr("   (no runs match)", "   (ไม่มีรันที่ตรงเงื่อนไข)"))
 
 
 if __name__ == "__main__":

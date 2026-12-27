@@ -25,6 +25,7 @@ DATA_FILE     = str(BASE_DIR / "running_activities_all.json")
 CHECKSUM_FILE = DATA_FILE + ".sha256"
 
 sys.path.insert(0, str(TOOLS_DIR))
+from i18n import tr          # noqa: E402
 from garmin_client import get_client, garmin_get  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
@@ -57,15 +58,16 @@ def _verify_checksum(filepath: str) -> bool:
         actual   = _compute_checksum(filepath)
         if actual != expected:
             logger.warning(
-                f"⚠️  Checksum mismatch: {filepath}\n"
+                tr(f"⚠️  Checksum mismatch: {filepath}\n   Expected: {expected}\n   Actual:   {actual}\n   The file may have been changed from outside",
+                   f"⚠️  Checksum mismatch: {filepath}\n"
                 f"   Expected: {expected}\n"
                 f"   Actual:   {actual}\n"
-                "   ไฟล์อาจถูกแก้ไขจากภายนอก"
+                "   ไฟล์อาจถูกแก้ไขจากภายนอก")
             )
             return False
         return True
     except Exception as e:
-        logger.warning(f"ตรวจสอบ checksum ไม่ได้: {e}")
+        logger.warning(tr(f"Could not verify checksum: {e}", f"ตรวจสอบ checksum ไม่ได้: {e}"))
         return True
 
 

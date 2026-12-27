@@ -35,6 +35,7 @@ personal floor), one more rep is allowed if it overshoots the cap by ≤10 %.
 from __future__ import annotations
 
 import math
+from i18n import tr
 
 JD_E_MAX_PCT_HRMAX = 0.79
 QUALITY_CAP = {            # kind: (fraction of weekly km, absolute km cap or None)
@@ -118,16 +119,20 @@ def _pct_cap(weekly_km: float) -> tuple[float, str]:
     """Monotonic %-of-week cap: 30 % below 64 km/wk; above, the larger of
     25 % and the 30 %-of-64 km value (v1.8.1 — 63 km gave 18.9, 64 gave 16.0)."""
     if weekly_km < LONG_LOW_VOL_KM:
-        return weekly_km * LONG_PCT_LOW_VOL, f"JD ≤30% ของ {weekly_km:g} km/สัปดาห์"
+        return weekly_km * LONG_PCT_LOW_VOL, tr(f"JD ≤30% of {weekly_km:g} km/week",
+                                                f"JD ≤30% ของ {weekly_km:g} km/สัปดาห์")
     floor = LONG_LOW_VOL_KM * LONG_PCT_LOW_VOL
     hi = weekly_km * LONG_PCT_HIGH_VOL
     if hi >= floor:
-        return hi, f"JD ≤25% ของ {weekly_km:g} km/สัปดาห์"
-    return floor, f"JD ≤{floor:g} km (30% ของ {LONG_LOW_VOL_KM:g} km)"
+        return hi, tr(f"JD ≤25% of {weekly_km:g} km/week", f"JD ≤25% ของ {weekly_km:g} km/สัปดาห์")
+    return floor, tr(f"JD ≤{floor:g} km (30% of {LONG_LOW_VOL_KM:g} km)",
+                     f"JD ≤{floor:g} km (30% ของ {LONG_LOW_VOL_KM:g} km)")
 
 
 def _time_label(max_min) -> str:
-    return f"JD ≤{LONG_MAX_MIN} นาที" if not max_min else f"≤{max_min:g} นาที (ตั้งใน training_plan)"
+    return tr(f"JD ≤{LONG_MAX_MIN} min",
+              f"JD ≤{LONG_MAX_MIN} นาที") if not max_min else tr(f"≤{max_min:g} min (set in training_plan)",
+                                                             f"≤{max_min:g} นาที (ตั้งใน training_plan)")
 
 
 def long_run_cap(weekly_km: float | None, e_pace: tuple,
@@ -159,15 +164,16 @@ def check_long_run(actual_km: float, actual_min: float, weekly_km: float | None,
     if cap and actual_km > cap + 0.5:
         over.append(f"{actual_km:.1f} km > {cap:g} km ({why})")
     if actual_min and actual_min > minutes + 5:
-        over.append(f"{actual_min:.0f} นาที > {minutes:g} นาที")
-    return "Long run เกินเพดาน JD: " + " | ".join(over) if over else None
+        over.append(tr(f"{actual_min:.0f} min > {minutes:g} min", f"{actual_min:.0f} นาที > {minutes:g} นาที"))
+    return tr("Long run above the JD cap: ", "Long run เกินเพดาน JD: ") + " | ".join(over) if over else None
 
 
 def check_quality(kind: str, km: float, weekly_km: float | None,
                   pace: tuple | None = None, floors: dict | None = None) -> str | None:
     cap = quality_cap_km(kind, weekly_km, pace, floors)
     if cap and km > cap * (1 + REP_ROUND_UP_TOL) + 0.3:
-        return f"{kind} {km:.1f} km > เพดาน JD {cap:g} km/ครั้ง"
+        return tr(f"{kind} {km:.1f} km > JD cap {cap:g} km/session",
+                  f"{kind} {km:.1f} km > เพดาน JD {cap:g} km/ครั้ง")
     return None
 
 
@@ -213,11 +219,15 @@ def _render_part(spec: dict, weekly_km, paces: dict, zones: dict,
                 and (new + 1) * rep_km <= cap * (1 + REP_ROUND_UP_TOL) + 0.05):
             new += 1
         if new < reps:
-            capped = f"{kind}: {reps}→{new} reps (เพดาน JD {cap:g} km)"
+            capped = tr(f"{kind}: {reps}→{new} reps (JD cap {cap:g} km)",
+                        f"{kind}: {reps}→{new} reps (เพดาน JD {cap:g} km)")
             reps = new
-    p = f"{fmt_pace(pace[0])}–{fmt_pace(pace[1])}/km (ลู่ {belt_kmh(pace[1])}–{belt_kmh(pace[0])} km/h)"
+    p = tr(f"{fmt_pace(pace[0])}–{fmt_pace(pace[1])}/km (treadmill {belt_kmh(pace[1])}–{belt_kmh(pace[0])} km/h)",
+           f"{fmt_pace(pace[0])}–{fmt_pace(pace[1])}/km (ลู่ {belt_kmh(pace[1])}–{belt_kmh(pace[0])} km/h)")
     hr_cap = {"M": zones["Z2_M"][1], "T": zones["Z3_T"][1]}.get(kind)
-    hr_txt = f" | HR เพดาน ≤{hr_cap}" if hr_cap else " | คุมด้วย pace (HR ขึ้นไม่ทันในรอบสั้น)"
+    hr_txt = tr(f" | HR ceiling ≤{hr_cap}",
+                f" | HR เพดาน ≤{hr_cap}") if hr_cap else tr(" | go by pace (HR lags in short reps)",
+                                                        " | คุมด้วย pace (HR ขึ้นไม่ทันในรอบสั้น)")
     rest = f" | rec {spec['rest']}" if spec.get("rest") else ""
     head = f"{reps}×{_rep_label(spec)}" if reps > 1 or spec.get("reps") else _rep_label(spec)
     final = dict(spec)
@@ -243,8 +253,9 @@ def render_quality(spec: dict, weekly_km: float | None, paces: dict, zones: dict
                 "note": spec.get("note", ""), "quality_km": 0.0, "capped": [], "spec": dict(spec)}
     if t == "E+strides":
         return {"type": t, "spec": dict(spec),
-                "workout": (f"{spec.get('km', 8)}km E {fmt_pace(e[0])}–{fmt_pace(e[1])}/km (HR < {e_ceil}) "
-                            f"+ {spec.get('strides', 6)}×Strides 20วิ @ R {fmt_pace(paces['R'][0])}/km"),
+                "workout": (tr(f"{spec.get('km', 8)}km E {fmt_pace(e[0])}–{fmt_pace(e[1])}/km (HR < {e_ceil}) + {spec.get('strides', 6)}×Strides 20s @ R {fmt_pace(paces['R'][0])}/km",
+                               f"{spec.get('km', 8)}km E {fmt_pace(e[0])}–{fmt_pace(e[1])}/km (HR < {e_ceil}) "
+                            f"+ {spec.get('strides', 6)}×Strides 20วิ @ R {fmt_pace(paces['R'][0])}/km")),
                 "note": spec.get("note", ""), "quality_km": 0.0, "capped": []}
     parts = spec["parts"] if t == "combo" else [spec]
     rendered = [_render_part(p, weekly_km, paces, zones, floors) for p in parts]
@@ -274,7 +285,8 @@ def render_long(spec: dict, km: float, paces: dict, zones: dict,
     txt = f"{km:g}km E {fmt_pace(e[0])}–{fmt_pace(e[1])}/km (HR < {zones['Z1_E'][1]})"
     mf = long_m_finish(spec, km, weekly_km)
     if mf:
-        txt += f" — {mf:g} km สุดท้าย @ M {fmt_pace(m[0])}–{fmt_pace(m[1])}/km (HR ≤{zones['Z2_M'][1]})"
+        txt += tr(f" — last {mf:g} km @ M {fmt_pace(m[0])}–{fmt_pace(m[1])}/km (HR ≤{zones['Z2_M'][1]})",
+                  f" — {mf:g} km สุดท้าย @ M {fmt_pace(m[0])}–{fmt_pace(m[1])}/km (HR ≤{zones['Z2_M'][1]})")
     if spec.get("note"):
         txt += f" | {spec['note']}"
     return txt

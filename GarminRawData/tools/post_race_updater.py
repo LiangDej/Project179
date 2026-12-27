@@ -48,6 +48,7 @@ import json
 import argparse
 from datetime import date
 from pathlib import Path
+from i18n import tr
 
 TOOLS_DIR    = Path(__file__).parent
 BASE_DIR     = TOOLS_DIR.parent
@@ -160,8 +161,10 @@ def main():
 
     # ── Guard: require --temp unless TT ────────────────────────────────────
     if not args.tt_confirmed and args.temp is None:
-        print("\n❌ ERROR: --temp ต้องระบุเสมอ (Jack Daniels protocol)")
-        print("   เหตุผล: อุณหภูมิกำหนดว่า VDOT จาก race นี้ apply ได้หรือไม่")
+        print(tr("\n❌ ERROR: --temp is always required (Jack Daniels protocol)",
+                 "\n❌ ERROR: --temp ต้องระบุเสมอ (Jack Daniels protocol)"))
+        print(tr("   Why: temperature decides whether the VDOT from this race can be applied",
+                 "   เหตุผล: อุณหภูมิกำหนดว่า VDOT จาก race นี้ apply ได้หรือไม่"))
         print()
         print("   Race:         python3 post_race_updater.py hm 1:57:34 --temp 27")
         print("   TM Time Trial: python3 post_race_updater.py hm 1:47:00 --tt-confirmed")
@@ -204,24 +207,32 @@ def main():
 
     print(f"\n📊 VDOT Analysis:")
     print(f"   Current VDOT   : {current_vdot}")
-    print(f"   Raw VDOT       : {raw_vdot}  (จากเวลาจริง {dur_hms})")
+    print(tr(f"   Raw VDOT       : {raw_vdot}  (from the actual time {dur_hms})",
+             f"   Raw VDOT       : {raw_vdot}  (จากเวลาจริง {dur_hms})"))
 
     if heat_vdot is not None:
         print(f"   Ely Penalty    : +{ely_penalty*100:.1f}% (Ely 2007 — {args.temp}°C)")
         adj_hms = f"{int(heat_adj_s//3600)}:{int((heat_adj_s%3600)//60):02d}:{int(heat_adj_s%60):02d}"
         print(f"   Cool-equiv time: {adj_hms}")
-        print(f"   Heat-adj VDOT  : {heat_vdot}  ← fitness จริง (เทียบเท่า cool conditions)")
+        print(tr(f"   Heat-adj VDOT  : {heat_vdot}  ← true fitness (as in cool conditions)",
+                 f"   Heat-adj VDOT  : {heat_vdot}  ← fitness จริง (เทียบเท่า cool conditions)"))
 
     # ── Heat guard ──────────────────────────────────────────────────────────
     if is_hot:
         print(f"\n🌡️  HOT RACE GUARD — {args.temp}°C > {HOT_THRESHOLD_C}°C")
-        print(f"   ❌ ห้าม apply raw VDOT {raw_vdot} เข้า athlete.json โดยตรง")
-        print(f"      เหตุผล: race HR confounded by heat + adrenaline + cardiovascular drift")
-        print(f"              raw VDOT underestimates fitness จริง {heat_vdot - raw_vdot:.1f} จุด")
-        print(f"\n   ✅ สิ่งที่ต้องทำ:")
-        print(f"      1. บันทึก heat-adj estimate = {heat_vdot} ลง athlete.json (vdot_heat_adj_estimate) — ต้องใส่ --apply")
-        print(f"      2. ทำ 30-min TT บน TM ใน 20°C controlled conditions")
-        print(f"      3. รัน: python3 post_race_updater.py {args.race} [TT_time] --tt-confirmed --apply")
+        print(tr(f"   ❌ Never put raw VDOT {raw_vdot} straight into athlete.json",
+                 f"   ❌ ห้าม apply raw VDOT {raw_vdot} เข้า athlete.json โดยตรง"))
+        print(tr(f"      Why: race HR confounded by heat + adrenaline + cardiovascular drift",
+                 f"      เหตุผล: race HR confounded by heat + adrenaline + cardiovascular drift"))
+        print(tr(f"              raw VDOT underestimates true fitness by {heat_vdot - raw_vdot:.1f} points",
+                 f"              raw VDOT underestimates fitness จริง {heat_vdot - raw_vdot:.1f} จุด"))
+        print(tr(f"\n   ✅ What to do:", f"\n   ✅ สิ่งที่ต้องทำ:"))
+        print(tr(f"      1. Save heat-adj estimate = {heat_vdot} to athlete.json (vdot_heat_adj_estimate) — needs --apply",
+                 f"      1. บันทึก heat-adj estimate = {heat_vdot} ลง athlete.json (vdot_heat_adj_estimate) — ต้องใส่ --apply"))
+        print(tr(f"      2. Do a 30-min TT on a treadmill in controlled 20°C conditions",
+                 f"      2. ทำ 30-min TT บน TM ใน 20°C controlled conditions"))
+        print(tr(f"      3. Run: python3 post_race_updater.py {args.race} [TT_time] --tt-confirmed --apply",
+                 f"      3. รัน: python3 post_race_updater.py {args.race} [TT_time] --tt-confirmed --apply"))
         # Only heat_adj_estimate (never vdot) — and only with --apply
         # (v1.8.1: a dry-run used to write athlete.json silently).
         if args.apply:
@@ -230,7 +241,8 @@ def main():
             _save_athlete(data)
             print(f"   💾 athlete.json → vdot_heat_adj_estimate = {heat_vdot} (updated, zones unchanged)")
         else:
-            print(f"   💡 Dry-run — เพิ่ม --apply เพื่อบันทึก heat-adj estimate (zones ไม่เปลี่ยน)")
+            print(tr(f"   💡 Dry run — add --apply to save the heat-adj estimate (zones do not change)",
+                     f"   💡 Dry-run — เพิ่ม --apply เพื่อบันทึก heat-adj estimate (zones ไม่เปลี่ยน)"))
         print(f"\n{'='*60}\n")
         return
 
@@ -260,7 +272,8 @@ def main():
         print(f"   vdot_calibration      = confirmed")
         print(f"   paces                 = derived from vdot by config (not stored)")
     else:
-        print(f"\n💡 Dry-run — เพิ่ม --apply เพื่ออัปเดต athlete.json จริง")
+        print(tr(f"\n💡 Dry run — add --apply to update athlete.json for real",
+                 f"\n💡 Dry-run — เพิ่ม --apply เพื่ออัปเดต athlete.json จริง"))
 
     print(f"\n{'='*60}\n")
 

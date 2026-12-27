@@ -44,6 +44,7 @@ import json
 import argparse
 from datetime import datetime, timedelta
 from pathlib import Path
+from i18n import tr
 
 BASE_DIR = Path(__file__).parent.parent
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
@@ -120,13 +121,13 @@ def _pearson(xs, ys):
 def _r_strength(r):
     a = abs(r)
     if a >= 0.7:
-        s = "แรง"
+        s = tr("strong", "แรง")
     elif a >= 0.4:
-        s = "ปานกลาง"
+        s = tr("moderate", "ปานกลาง")
     elif a >= 0.2:
-        s = "อ่อน"
+        s = tr("weak", "อ่อน")
     else:
-        s = "แทบไม่มี"
+        s = tr("almost none", "แทบไม่มี")
     return s
 
 
@@ -146,7 +147,7 @@ def like_for_like(runs: list) -> list[dict]:
     ground contact. The old trend mixed marathons, races and slow treadmill
     jogs, so a month of easy running read as "form getting worse"."""
     out = []
-    for venue, tm in (("ลู่", True), ("outdoor", False)):
+    for venue, tm in ((tr("treadmill", "ลู่"), True), ("outdoor", False)):
         rs = [r for r in easy_runs(runs) if r["is_tm"] is tm]
         recent = rs[-RULE["recent_runs"]:]
         g = {"venue": venue, "n_now": len(recent), "n_before": 0, "kmh": None, "metrics": {}}
@@ -172,22 +173,29 @@ def like_for_like(runs: list) -> list[dict]:
     return out
 
 
-VERDICT = {"better": "✅ ดีขึ้น", "worse": "🔴 แย่ลง", "same": "→ คงที่ (ต่างกันน้อยกว่าระดับที่มีความหมาย)"}
+VERDICT = {"better": tr("✅ better", "✅ ดีขึ้น"), "worse": tr("🔴 worse",
+                                             "🔴 แย่ลง"), "same": tr("→ steady (difference too small to matter)",
+                                                                "→ คงที่ (ต่างกันน้อยกว่าระดับที่มีความหมาย)")}
 
 
 def print_like_for_like(groups: list):
     target = {"cadence": BASELINES["cadence_min"], "gct": BASELINES["gct_max"], "vr": BASELINES["vr_good"]}
-    print("\n📈 เทียบเหมือนกับเหมือน (easy เท่านั้น, สนามเดียวกัน, ความเร็วใกล้กัน)")
+    print(tr("\n📈 Like for like (easy runs only, same venue, similar speed)",
+             "\n📈 เทียบเหมือนกับเหมือน (easy เท่านั้น, สนามเดียวกัน, ความเร็วใกล้กัน)"))
     for g in groups:
         if g["kmh"] is None:
-            print(f"   {g['venue']}: ไม่มี easy run ในช่วงนี้")
+            print(tr(f"   {g['venue']}: no easy runs in this period",
+                     f"   {g['venue']}: ไม่มี easy run ในช่วงนี้"))
             continue
-        print(f"   {g['venue']} ~{g['kmh']} km/h  (ล่าสุด {g['n_now']} ครั้ง เทียบก่อนหน้า {g['n_before']} ครั้ง)")
+        print(tr(f"   {g['venue']} ~{g['kmh']} km/h  (last {g['n_now']} runs vs {g['n_before']} before)",
+                 f"   {g['venue']} ~{g['kmh']} km/h  (ล่าสุด {g['n_now']} ครั้ง เทียบก่อนหน้า {g['n_before']} ครั้ง)"))
         if not g["metrics"]:
-            print(f"      ข้อมูลยังไม่พอ — ต้องมีอย่างน้อย {RULE['min_runs']} ครั้งทั้งสองช่วง")
+            print(tr(f"      Not enough data — needs at least {RULE['min_runs']} runs in both periods",
+                     f"      ข้อมูลยังไม่พอ — ต้องมีอย่างน้อย {RULE['min_runs']} ครั้งทั้งสองช่วง"))
         for k, m in g["metrics"].items():
-            print(f"      {m['label']:<8} {m['before']} → {m['now']} {m['unit']} ({m['change']:+})  {VERDICT[m['verdict']]}"
-                  f"  | เป้า {target[k]}")
+            print(tr(f"      {m['label']:<8} {m['before']} → {m['now']} {m['unit']} ({m['change']:+})  {VERDICT[m['verdict']]}  | target {target[k]}",
+                     f"      {m['label']:<8} {m['before']} → {m['now']} {m['unit']} ({m['change']:+})  {VERDICT[m['verdict']]}"
+                  f"  | เป้า {target[k]}"))
 
 
 # ---------------------------------------------------------------------------
@@ -208,8 +216,10 @@ def form_hr_corr(runs, speed_lo, speed_hi):
           f"HR ≤ {easy_ceiling:.0f} bpm")
     print(f"   n = {len(subset)}")
     if len(subset) < 5:
-        print("   ⚠️  n < 5 → ข้อมูลไม่พอจะสรุป correlation (avoid overfitting)")
-        print("   → เก็บ Easy TM runs ความเร็วใกล้กันเพิ่มอีกสองสามครั้งก่อน")
+        print(tr("   ⚠️  n < 5 → not enough data for a correlation (avoid overfitting)",
+                 "   ⚠️  n < 5 → ข้อมูลไม่พอจะสรุป correlation (avoid overfitting)"))
+        print(tr("   → do two or three more easy treadmill runs at a similar speed first",
+                 "   → เก็บ Easy TM runs ความเร็วใกล้กันเพิ่มอีกสองสามครั้งก่อน"))
         return
 
     cad = [r["cadence"] for r in subset]
@@ -221,15 +231,22 @@ def form_hr_corr(runs, speed_lo, speed_hi):
     r_cad = _pearson(cad, hr)
     r_vr = _pearson(vr, hr)
     if r_cad is not None:
-        exp = "cadence สูง → HR ต่ำ (ตามทฤษฎี)" if r_cad < 0 else "cadence สูง → HR สูง"
+        exp = tr("higher cadence → lower HR (as theory says)",
+                 "cadence สูง → HR ต่ำ (ตามทฤษฎี)") if r_cad < 0 else tr("higher cadence → higher HR",
+                                                                     "cadence สูง → HR สูง")
         print(f"   Cadence ↔ HR : r = {r_cad:+.2f} ({_r_strength(r_cad)})  [{exp}]")
     if r_vr is not None:
-        exp = "VR สูง → HR สูง (เด้งแนวตั้ง = เปลืองพลังงาน)" if r_vr > 0 else "VR สูง → HR ต่ำ"
+        exp = tr("higher VR → higher HR (vertical bounce = wasted energy)",
+                 "VR สูง → HR สูง (เด้งแนวตั้ง = เปลืองพลังงาน)") if r_vr > 0 else tr("higher VR → lower HR",
+                                                                                  "VR สูง → HR ต่ำ")
         print(f"   VR ↔ HR      : r = {r_vr:+.2f} ({_r_strength(r_vr)})  [{exp}]")
     print(f"\n   📐 caveats (data-analytics honesty):")
-    print(f"      • correlation ≠ causation; n={len(subset)} ยังเล็ก")
-    print(f"      • speed ในกรอบนี้ยังกระจาย {sp_range:.1f} km/h — เป็น confounder ที่เหลือ")
-    print(f"      • heat/sleep/fatigue คุมไม่ได้ครบ → ใช้เป็น signal ไม่ใช่ข้อสรุป")
+    print(tr(f"      • correlation ≠ causation; n={len(subset)} is still small",
+             f"      • correlation ≠ causation; n={len(subset)} ยังเล็ก"))
+    print(tr(f"      • speed in this band still varies by {sp_range:.1f} km/h — a remaining confounder",
+             f"      • speed ในกรอบนี้ยังกระจาย {sp_range:.1f} km/h — เป็น confounder ที่เหลือ"))
+    print(tr(f"      • heat/sleep/fatigue are not fully controlled → a signal, not a conclusion",
+             f"      • heat/sleep/fatigue คุมไม่ได้ครบ → ใช้เป็น signal ไม่ใช่ข้อสรุป"))
 
 
 # ---------------------------------------------------------------------------
@@ -237,30 +254,35 @@ def form_hr_corr(runs, speed_lo, speed_hi):
 # ---------------------------------------------------------------------------
 def run_table(runs: list, last: int = 12):
     """Recent easy runs one by one, so the coach can quote real numbers."""
-    print(f"\n{'─'*60}\n📅 EASY RUNS ล่าสุด")
-    print(f"   {'date':<11} {'ที่':<8} {'km/h':>5} {'HR':>4} {'cad':>5} {'GCT':>5} {'VR':>5}")
+    print(tr(f"\n{'─'*60}\n📅 RECENT EASY RUNS", f"\n{'─'*60}\n📅 EASY RUNS ล่าสุด"))
+    print(tr(f"   {'date':<11} {'where':<8} {'km/h':>5} {'HR':>4} {'cad':>5} {'GCT':>5} {'VR':>5}",
+             f"   {'date':<11} {'ที่':<8} {'km/h':>5} {'HR':>4} {'cad':>5} {'GCT':>5} {'VR':>5}"))
     for r in easy_runs(runs)[-last:]:
-        print(f"   {r['date']:<11} {'ลู่' if r['is_tm'] else 'outdoor':<8} {r['kmh']:>5.1f} {r['hr']:>4.0f} "
-              f"{r['cadence'] or 0:>5.0f} {r['gct'] or 0:>5.0f} {r['vr'] or 0:>5.1f}")
+        print(tr(f"   {r['date']:<11} {'indoor' if r['is_tm'] else 'outdoor':<8} {r['kmh']:>5.1f} {r['hr']:>4.0f} {r['cadence'] or 0:>5.0f} {r['gct'] or 0:>5.0f} {r['vr'] or 0:>5.1f}",
+                 f"   {r['date']:<11} {'ลู่' if r['is_tm'] else 'outdoor':<8} {r['kmh']:>5.1f} {r['hr']:>4.0f} "
+              f"{r['cadence'] or 0:>5.0f} {r['gct'] or 0:>5.0f} {r['vr'] or 0:>5.1f}"))
 
 
 def main():
     p = argparse.ArgumentParser(description="Running-form trend + form→HR correlation")
     p.add_argument("--days", type=int, default=60)
     p.add_argument("--easy-speed", type=float, nargs=2, default=[8.2, 9.4],
-                   metavar=("LO", "HI"), help="speed band (km/h) สำหรับ correlation")
+                   metavar=("LO", "HI"), help=tr("speed band (km/h) for the correlation",
+                                                 "speed band (km/h) สำหรับ correlation"))
     args = p.parse_args()
 
     acts = load_activities()
     runs = parse_runs(acts, args.days)
 
     print(f"\n{'='*60}")
-    print(f"🏃 FORM TRACKER — {args.days} วันล่าสุด")
-    print(f"   วิ่ง {len(runs)} ครั้ง ({runs[0]['date'] if runs else '-'} → "
-          f"{runs[-1]['date'] if runs else '-'})")
+    print(tr(f"🏃 FORM TRACKER — last {args.days} days", f"🏃 FORM TRACKER — {args.days} วันล่าสุด"))
+    print(tr(f"   {len(runs)} runs ({runs[0]['date'] if runs else '-'} → {runs[-1]['date'] if runs else '-'})",
+             f"   วิ่ง {len(runs)} ครั้ง ({runs[0]['date'] if runs else '-'} → "
+          f"{runs[-1]['date'] if runs else '-'})"))
     print(f"{'='*60}")
     if len(runs) < 3:
-        print("❌ ข้อมูลไม่พอ (ต้องมีอย่างน้อย 3 runs ที่มี running dynamics)")
+        print(tr("❌ Not enough data (needs at least 3 runs with running dynamics)",
+                 "❌ ข้อมูลไม่พอ (ต้องมีอย่างน้อย 3 runs ที่มี running dynamics)"))
         return
 
     print_like_for_like(like_for_like(runs))

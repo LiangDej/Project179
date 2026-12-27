@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import date, timedelta
+from i18n import tr
 
 from coach_gate import pain_now, week_state
 from coach_rules import RULES
@@ -86,24 +87,30 @@ def build(key: str, today: date | None = None) -> dict:
 
 
 def show(b: dict) -> None:
-    mark = {"pass": "✅ ผ่าน", "missed": "❌ ไม่ผ่าน", "open": "⏳ ยังไม่ถึง"}
-    print(f"\n🏁 {b['race']} — {b['date']} (อีก {b['days_left']} วัน) | VDOT {b['vdot']}")
-    print("\n🎯 เป้า")
+    mark = {"pass": tr("✅ passed",
+                       "✅ ผ่าน"), "missed": tr("❌ missed", "❌ ไม่ผ่าน"), "open": tr("⏳ not yet", "⏳ ยังไม่ถึง")}
+    print(tr(f"\n🏁 {b['race']} — {b['date']} ({b['days_left']} days left) | VDOT {b['vdot']}",
+             f"\n🏁 {b['race']} — {b['date']} (อีก {b['days_left']} วัน) | VDOT {b['vdot']}"))
+    print(tr("\n🎯 Goals", "\n🎯 เป้า"))
     for g in b["goals"]:
-        extra = (f" หรือ endurance factor ≤ {g['factor_needed']} (ตอนนี้ {g['factor_now']})"
+        extra = (tr(f" or endurance factor ≤ {g['factor_needed']} (now {g['factor_now']})",
+                    f" หรือ endurance factor ≤ {g['factor_needed']} (ตอนนี้ {g['factor_now']})")
                  if "factor_needed" in g and not g["met"] else "")
-        print(f"   {g['tier']}  {g['goal']:<8} คาดตอนนี้ {g['now']}  {'✅' if g['met'] else '⏳'}  ต้องการ VDOT {g['vdot_needed']}{extra}")
+        print(tr(f"   {g['tier']}  {g['goal']:<8} predicted now {g['now']}  {'✅' if g['met'] else '⏳'}  needs VDOT {g['vdot_needed']}{extra}",
+                 f"   {g['tier']}  {g['goal']:<8} คาดตอนนี้ {g['now']}  {'✅' if g['met'] else '⏳'}  ต้องการ VDOT {g['vdot_needed']}{extra}"))
     print("\n🚦 Checkpoints")
     for c in b["checkpoints"]:
-        print(f"   {c['date']}  {c['what']:<34} เป้า {c['target']:g}  ตอนนี้ {'—' if c['now'] is None else format(c['now'], 'g')}  {mark[c['status']]}")
+        print(tr(f"   {c['date']}  {c['what']:<34} target {c['target']:g}  now {'—' if c['now'] is None else format(c['now'], 'g')}  {mark[c['status']]}",
+                 f"   {c['date']}  {c['what']:<34} เป้า {c['target']:g}  ตอนนี้ {'—' if c['now'] is None else format(c['now'], 'g')}  {mark[c['status']]}"))
     if not b["checkpoints"]:
-        print("   (ยังไม่มีใน races.json)")
-    print("\n📊 แผน vs จริง (km)")
+        print(tr("   (none in races.json yet)", "   (ยังไม่มีใน races.json)"))
+    print(tr("\n📊 Plan vs actual (km)", "\n📊 แผน vs จริง (km)"))
     for w in b["weeks"]:
         print(f"   {w['week']}  {w['plan']:>3} → {w['actual']:g}")
     load = b["load"]
-    print(f"\n🛡️  สัปดาห์นี้ {load['done_km']} km | ACWR {load['acwr'] or '—'} (เพดาน {RULES['load']['acwr_max']}) | "
-          f"เจ็บ: {b['pain']['level']} ({b['pain']['why']})")
+    print(tr(f"\n🛡️  This week {load['done_km']} km | ACWR {load['acwr'] or '—'} (cap {RULES['load']['acwr_max']}) | pain: {b['pain']['level']} ({b['pain']['why']})",
+             f"\n🛡️  สัปดาห์นี้ {load['done_km']} km | ACWR {load['acwr'] or '—'} (เพดาน {RULES['load']['acwr_max']}) | "
+          f"เจ็บ: {b['pain']['level']} ({b['pain']['why']})"))
 
 
 def main():

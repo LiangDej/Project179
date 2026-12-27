@@ -72,6 +72,7 @@ Once all info is collected, copy athlete.example.json → athlete.json, races.ex
 **overwrite every relevant field with my real answers — leave no default/placeholder from the example file in
 place, not even one field** (including pain_status, training_days_per_week, rest_days, strength_day, and
 quality_nutrition/race_day_nutrition/long_run_nutrition — write real answers or "none"/"not used" over all of them).
+Set "language" in athlete.json to "en" or "th", the language I write in.
 Then run the test suite to verify.
 ```
 

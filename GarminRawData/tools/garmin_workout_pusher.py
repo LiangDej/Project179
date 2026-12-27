@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import sys, json, re, argparse, subprocess
 from pathlib import Path
+from i18n import tr
 
 TOOLS_DIR = Path(__file__).parent
 BASE_DIR  = TOOLS_DIR.parent
@@ -544,7 +545,8 @@ def main():
                 c.schedule_workout(wid, date_str)
                 print(f"📅 Scheduled: {date_str}")
         else:
-            print("  รัน --tt --upload เพื่อ push ขึ้น Garmin")
+            print(tr("  Run with --tt --upload to send it to Garmin",
+                     "  รัน --tt --upload เพื่อ push ขึ้น Garmin"))
         return
 
     # ── Weekly plan mode ──
@@ -585,7 +587,8 @@ def main():
 
         if stype in ("strength", "rest") or session.get("decision") in ("REST", "RACE"):
             icon = "🏋️" if stype == "strength" else "🛌"
-            print(f"\n  {date_s} {weekday} — {icon} {session['label']} (ไม่ upload)")
+            print(tr(f"\n  {date_s} {weekday} — {icon} {session['label']} (not uploaded)",
+                     f"\n  {date_s} {weekday} — {icon} {session['label']} (ไม่ upload)"))
             continue
 
         w = session_to_workout(session, skip_warmup=args.no_warmup)
@@ -602,7 +605,8 @@ def main():
     print(f"{'='*60}")
 
     if not args.upload:
-        print("\n  ▶  รัน --upload เพื่อ push ขึ้น Garmin Connect + schedule\n")
+        print(tr("\n  ▶  Run with --upload to send to Garmin Connect + schedule\n",
+                 "\n  ▶  รัน --upload เพื่อ push ขึ้น Garmin Connect + schedule\n"))
         return
 
     if not args.yes:
@@ -640,7 +644,8 @@ def main():
         except Exception as e:
             print(f"  ❌ Failed: {workout.workoutName} — {e}")
 
-    print(f"\n✅ Done — เช็คได้ใน Garmin Connect calendar\n")
+    print(tr(f"\n✅ Done — check your Garmin Connect calendar\n",
+             f"\n✅ Done — เช็คได้ใน Garmin Connect calendar\n"))
 
 
 def push_weekly_plan_to_garmin(client, plan: dict, skip_warmup: bool = False) -> dict:

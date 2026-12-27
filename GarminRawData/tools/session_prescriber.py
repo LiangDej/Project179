@@ -26,6 +26,7 @@ import json
 import argparse
 from datetime import date, timedelta
 from pathlib import Path
+from i18n import tr
 
 BASE_DIR  = Path(__file__).parent.parent
 TOOLS_DIR = Path(__file__).parent
@@ -47,7 +48,9 @@ from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
 RACE_DATES = active_races()
 ALL_RACES = active_races(active_only=False)   # incl. finished ones (post-race recovery)
 
-WEEKDAY_TH = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"]
+WEEKDAY_TH = [tr("Monday",
+                 "จันทร์"), tr("Tuesday", "อังคาร"), tr("Wednesday", "พุธ"), tr("Thursday", "พฤหัสบดี"), tr("Friday",
+                                                        "ศุกร์"), tr("Saturday", "เสาร์"), tr("Sunday", "อาทิตย์")]
 DEFAULT_STRIDES = 6
 MIN_EASY_KM = 3
 # Pre-race guard (v1.8.7): the weekly template puts the long run on Sunday, so a
@@ -57,7 +60,7 @@ PRE_RACE_SHAKEOUT_DAYS = 1
 LONG_MIN_DAYS_BEFORE_RACE = 3
 SHAKEOUT_KM = 3
 SHAKEOUT_STRIDES = 4
-_ROUTINES = {"strength": ATHLETE.get("strength_routine") or "Strength ตามโปรแกรม",
+_ROUTINES = {"strength": ATHLETE.get("strength_routine") or tr("Strength as programmed", "Strength ตามโปรแกรม"),
              "mobility": ATHLETE.get("mobility_routine") or "Mobility + Stretching"}
 
 
@@ -69,7 +72,7 @@ def _active_taper(on_date: date):
 # Where to run — athlete.json → training_venue (Nat 19 Nov 26: easy + E-only
 # long on the treadmill to hold HR ≤ E ceiling; quality + long with M outdoor).
 VENUE = {k: v for k, v in (ATHLETE.get("training_venue") or {}).items() if not k.startswith("_")}
-VENUE_ICON = {"treadmill": "🏠 ลู่ |", "outdoor": "🌳 outdoor |"}
+VENUE_ICON = {"treadmill": tr("🏠 treadmill |", "🏠 ลู่ |"), "outdoor": "🌳 outdoor |"}
 
 
 def _venue(s: dict) -> str | None:
@@ -106,8 +109,10 @@ def _done_by_day(first: date, last: date) -> dict:
     for a in sorted(load_load_activities(allow_live=False), key=lambda a: a.get("startTimeLocal", "")):
         d = (a.get("startTimeLocal") or "")[:10]
         if first.isoformat() <= d <= last.isoformat():
-            what = (f"วิ่ง {(a.get('distance') or 0) / 1000:.1f} km" if _type(a) in RUN_TYPES
-                    else f"{_type(a)} {(a.get('duration') or 0) / 60:.0f} นาที")
+            what = (tr(f"ran {(a.get('distance') or 0) / 1000:.1f} km",
+                       f"วิ่ง {(a.get('distance') or 0) / 1000:.1f} km") if _type(a) in RUN_TYPES
+                    else tr(f"{_type(a)} {(a.get('duration') or 0) / 60:.0f} min",
+                            f"{_type(a)} {(a.get('duration') or 0) / 60:.0f} นาที"))
             hr = f" · HR {a['averageHR']:.0f}" if a.get("averageHR") else ""
             out.setdefault(d, []).append(what + hr)
     return out
@@ -139,8 +144,9 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     if race_today:
         return {**base, "type": "race", "decision": "RACE", "reason": "",
                 "label": f"🏁 RACE DAY — {race_today['name']}",
-                "workout": "ออกตาม race plan — ไม่มีซ้อม",
-                "note": "Warm-up 10 นาที + strides 2–3 ครั้ง ก่อน gun",
+                "workout": tr("Start by the race plan — no training", "ออกตาม race plan — ไม่มีซ้อม"),
+                "note": tr("Warm-up 10 min + 2–3 strides before the gun",
+                           "Warm-up 10 นาที + strides 2–3 ครั้ง ก่อน gun"),
                 "nutrition": DAY_NUTRITION["race"], "others": []}
 
     t_name, t_days, tp = _active_taper(target_date)
@@ -166,22 +172,27 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
 
     if ra["decision"] == "REST":
         s.update(label="🛌 REST" if day_type == "rest" else "🔴 REST (readiness)",
-                 workout="พักผ่อน 100% ห้ามซ้อมเด็ดขาด", nutrition=DAY_NUTRITION["rest"])
+                 workout=tr("Rest 100% — no training at all",
+                            "พักผ่อน 100% ห้ามซ้อมเด็ดขาด"), nutrition=DAY_NUTRITION["rest"])
         if wd in (wi.get("dropped_days") or []):
-            s["note"] = f"พักเพื่อคุมระยะรวมให้อยู่ที่เป้า {weekly:g} km (elliptical เบาๆ ได้ถ้าอยากขยับ)"
+            s["note"] = tr(f"Rest to keep the week at its {weekly:g} km target (light elliptical is fine if you want to move)",
+                           f"พักเพื่อคุมระยะรวมให้อยู่ที่เป้า {weekly:g} km (elliptical เบาๆ ได้ถ้าอยากขยับ)")
     elif day_type == "strength":
         if ra["decision"] == "MODIFY":
-            s.update(label="🟡 Mobility Only (BB ต่ำ)", workout=_ROUTINES["mobility"])
+            s.update(label=tr("🟡 Mobility Only (low BB)",
+                              "🟡 Mobility Only (BB ต่ำ)"), workout=_ROUTINES["mobility"])
         else:
             s.update(label="🏋️ Strength & Conditioning", workout=_ROUTINES["strength"],
-                     note=(f"เน้น Form ป้องกันบาดเจ็บ (pain_status: {pain}) — ไม่ใช่ Heavy Weight"
-                           if pain != "none" else "เน้น Form ที่ถูกต้อง — ไม่ใช่ Heavy Weight"))
+                     note=(tr(f"Focus on form to prevent injury (pain_status: {pain}) — not heavy weights",
+                              f"เน้น Form ป้องกันบาดเจ็บ (pain_status: {pain}) — ไม่ใช่ Heavy Weight")
+                           if pain != "none" else tr("Focus on correct form — not heavy weights",
+                                                     "เน้น Form ที่ถูกต้อง — ไม่ใช่ Heavy Weight")))
         s["nutrition"] = DAY_NUTRITION["strength"]
     elif ra["decision"] == "MODIFY":
         hi = min(ra["cap_km"] or easy_km, easy_km if day_type != "long" else max(easy_km, 8))
         km = max(MIN_EASY_KM, hi)
         src = {"quality1": "Quality", "quality2": "Quality", "long": "Long Run"}.get(day_type, "Easy")
-        s.update(label=f"🟡 Easy Run แทน {src}", workout=_easy_text(km, e_ceil),
+        s.update(label=tr(f"🟡 Easy Run instead of {src}", f"🟡 Easy Run แทน {src}"), workout=_easy_text(km, e_ceil),
                  spec={"type": "easy", "km": km}, downgraded=True, nutrition=DAY_NUTRITION["easy"])
     elif day_type in ("quality1", "quality2"):
         spec = (presc.get(day_type) or {}).get("spec")
@@ -201,13 +212,15 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
         s.update(label="🟢 Easy Run", workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides" and pain != "none":
-        s.update(label="🟢 Easy Run (งด strides จนเข่า 0)", workout=_easy_text(easy_km, e_ceil),
+        s.update(label=tr("🟢 Easy Run (no strides until the knee is 0)",
+                          "🟢 Easy Run (งด strides จนเข่า 0)"), workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides":
         r = render_quality({"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},
                            weekly, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS)
         s.update(label="🟢 Easy + Strides", workout=r["workout"],
-                 note="Strides: ค่อยๆ เร่ง 15วิ แล้วผ่อน — ไม่ใช่ sprint",
+                 note=tr("Strides: build up over 15 s, then ease off — not a sprint",
+                         "Strides: ค่อยๆ เร่ง 15วิ แล้วผ่อน — ไม่ใช่ sprint"),
                  spec={"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},
                  nutrition=DAY_NUTRITION["easy+strides"])
     elif day_type == "long":
@@ -228,12 +241,14 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
         if days_to_race <= PRE_RACE_SHAKEOUT_DAYS:
             r = render_quality({"type": "E+strides", "km": SHAKEOUT_KM, "strides": SHAKEOUT_STRIDES},
                                weekly, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS)
-            s.update(label="🟢 Shakeout ก่อนแข่ง", workout=r["workout"],
-                     note="วันก่อนแข่ง: วิ่งเบาสั้นๆ หรือพัก/เดินทางได้เลย — ไม่มี long/quality",
+            s.update(label=tr("🟢 Pre-race shakeout", "🟢 Shakeout ก่อนแข่ง"), workout=r["workout"],
+                     note=tr("Day before the race: a short light run, or rest/travel — no long/quality",
+                             "วันก่อนแข่ง: วิ่งเบาสั้นๆ หรือพัก/เดินทางได้เลย — ไม่มี long/quality"),
                      spec={"type": "E+strides", "km": SHAKEOUT_KM, "strides": SHAKEOUT_STRIDES},
                      nutrition=DAY_NUTRITION["easy+strides"], pre_race=True)
         elif day_type == "long" and days_to_race <= LONG_MIN_DAYS_BEFORE_RACE:
-            s.update(label="🟢 Easy Run (แทน Long — ใกล้วันแข่ง)", workout=_easy_text(easy_km, e_ceil),
+            s.update(label=tr("🟢 Easy Run (instead of Long — race is close)",
+                              "🟢 Easy Run (แทน Long — ใกล้วันแข่ง)"), workout=_easy_text(easy_km, e_ceil),
                      spec={"type": "easy", "km": easy_km}, jd_notes=[],
                      nutrition=DAY_NUTRITION["easy"], pre_race=True)
 
@@ -248,8 +263,9 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
 
     if in_taper and day_type not in ("rest", "strength"):
         race_wk = t_days <= tp["race_week"]
-        s["taper_note"] = (f"⚡ TAPER T-{t_days} ({'Race Week' if race_wk else 'Early Taper'}) — "
-                           f"ลด volume {tp['vol_race'] if race_wk else tp['vol_early']} ของ peak week, คงความหนัก")
+        s["taper_note"] = (tr(f"⚡ TAPER T-{t_days} ({'Race Week' if race_wk else 'Early Taper'}) — cut volume {tp['vol_race'] if race_wk else tp['vol_early']} of the peak week, keep the intensity",
+                              f"⚡ TAPER T-{t_days} ({'Race Week' if race_wk else 'Early Taper'}) — "
+                           f"ลด volume {tp['vol_race'] if race_wk else tp['vol_early']} ของ peak week, คงความหนัก"))
     return s
 
 
@@ -334,7 +350,8 @@ def print_plan(plan: dict):
     if s.get("load_capped"):
         print(f"   🛡️  {s['load_capped']}")
     if plan['taper']['active']:
-        print(f"   ⚡ TAPER: T-{plan['taper']['days_to_race']} ก่อน {plan['taper']['race_name']}")
+        print(tr(f"   ⚡ TAPER: T-{plan['taper']['days_to_race']} before {plan['taper']['race_name']}",
+                 f"   ⚡ TAPER: T-{plan['taper']['days_to_race']} ก่อน {plan['taper']['race_name']}"))
     r = plan['readiness']
     bb_str = str(r['bb']) if r['bb'] is not None else "N/A"
     print(f"   Readiness: BB={bb_str} | HRV={r['hrv']} | Pain={r['pain']}")
@@ -343,7 +360,9 @@ def print_plan(plan: dict):
     for s in plan['sessions']:
         print(f"\n📌 {s['date']} ({s['weekday']})")
         if "actual" in s:
-            print("   ✅ ทำจริง: " + " + ".join(s["actual"]) if s["actual"] else "   ▫️ ไม่มีกิจกรรม")
+            print(tr("   ✅ Done: ",
+                     "   ✅ ทำจริง: ") + " + ".join(s["actual"]) if s["actual"] else tr("   ▫️ No activity",
+                                                                                   "   ▫️ ไม่มีกิจกรรม"))
             continue
         print(f"   {s.get('label', s['type'])}")
         if s.get('workout'):
@@ -362,18 +381,19 @@ def print_plan(plan: dict):
     pain = plan['readiness'].get('pain', 'none')
     if pain and pain != "none":
         print(f"\n{'='*57}")
-        print(f"⚕️  Injury Check ทุกวัน: {pain} — เช็คจุดที่เจ็บก่อนวิ่งทุกครั้ง แล้วบันทึกคะแนน (coach.py note --knee N)")
+        print(tr(f"⚕️  Daily injury check: {pain} — check the sore spot before every run, then save the score (coach.py note --knee N)",
+                 f"⚕️  Injury Check ทุกวัน: {pain} — เช็คจุดที่เจ็บก่อนวิ่งทุกครั้ง แล้วบันทึกคะแนน (coach.py note --knee N)"))
         print(f"{'='*57}\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Weekly Training Plan Generator")
     parser.add_argument("--week",  choices=["current", "next"], default="next",
-                        help="สัปดาห์ที่ต้องการวางแผน (default: next)")
-    parser.add_argument("--bb",    type=int, help="Body Battery วันนี้")
+                        help=tr("week to plan (default: next)", "สัปดาห์ที่ต้องการวางแผน (default: next)"))
+    parser.add_argument("--bb",    type=int, help=tr("today's Body Battery", "Body Battery วันนี้"))
     parser.add_argument("--hrv",   default="unknown",
                         choices=["balanced", "unbalanced", "high", "unknown"],
-                        help="HRV status วันนี้")
+                        help=tr("today's HRV status", "HRV status วันนี้"))
     parser.add_argument("--pain",  default=None, choices=PAIN_ORDER,
                         help="Pain level — default = coach_gate.pain_now()")
     parser.add_argument("--json",  action="store_true", help="Output JSON")

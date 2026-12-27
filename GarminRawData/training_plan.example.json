@@ -46,20 +46,20 @@
   ],
   "prescriptions": {
     "base": {
-      "focus": "สร้าง Aerobic Base — Volume เป็นหลัก ยังไม่เน้น Intensity",
+      "focus": "Build the aerobic base — volume first, little intensity",
       "quality_max": 1,
       "quality1": {
         "type": "T",
         "rep_min": 10,
         "reps": 3,
         "rest": "2min",
-        "note": "Threshold volume — เน้น duration ไม่ใช่ intensity"
+        "note": "Threshold volume — aim for time, not speed"
       },
       "quality2": {
         "type": "E+strides",
         "km": 10,
         "strides": 6,
-        "note": "Base phase — ยังไม่ใช้ Interval"
+        "note": "Base phase — no intervals yet"
       },
       "long": {
         "start_km": 16,
@@ -69,7 +69,7 @@
       }
     },
     "quality": {
-      "focus": "เพิ่ม VO2max และ Lactate Threshold — 2 Quality ต่อสัปดาห์",
+      "focus": "Raise VO2max and lactate threshold — 2 quality sessions a week",
       "quality_max": 2,
       "quality1": {
         "type": "T",
@@ -93,7 +93,7 @@
       }
     },
     "race_specific": {
-      "focus": "จำลองสภาพการแข่งสนามไทย — Race-pace conditioning",
+      "focus": "Practise race conditions — race-pace work",
       "quality_max": 2,
       "quality1": {
         "type": "T",
@@ -126,29 +126,29 @@
       }
     },
     "taper": {
-      "focus": "รักษา Sharpness ลด Volume — เน้นพักฟื้นก่อนแข่ง",
+      "focus": "Stay sharp, cut volume — recover before the race",
       "quality_max": 1,
       "quality1": {
         "type": "T",
         "rep_min": 10,
         "reps": 2,
         "rest": "2min",
-        "note": "Maintenance — คงความหนัก ลด volume (Bosquet 2007)"
+        "note": "Maintenance — same intensity, less volume (Bosquet 2007)"
       },
       "quality2": {
         "type": "easy",
         "km": 6,
-        "note": "Taper — quality2 เป็น easy"
+        "note": "Taper — quality2 becomes easy"
       },
       "long": {
         "start_km": 22,
         "peak_km": 12,
         "m_finish_km": 0,
-        "note": "ไม่เพิ่ม stress"
+        "note": "no added stress"
       }
     },
     "recovery": {
-      "focus": "ฟื้นตัว off-season — easy ล้วน ไม่มี quality (gate: เข่าไม่เจ็บ 14 วัน, RHR กลับ baseline, HRV balanced)",
+      "focus": "Off-season recovery — easy only, no quality (until: 14 pain-free days, RHR back to baseline, HRV balanced)",
       "quality_max": 0,
       "long": {
         "start_km": 10,

@@ -69,6 +69,7 @@ Please set me up as a new athlete. Ask me the following one by one:
 แล้ว **overwrite ทุก field ที่เกี่ยวข้องด้วยคำตอบจริงของฉัน — ไม่เหลือ default/placeholder จากไฟล์ตัวอย่างค้างไว้แม้แต่ field เดียว**
 (รวมถึง pain_status, training_days_per_week, rest_days, strength_day,
 quality_nutrition/race_day_nutrition/long_run_nutrition — เขียนคำตอบจริงหรือ "none"/"not used" ทับให้หมด)
+ตั้ง "language" ใน athlete.json เป็น "th" หรือ "en" ตามภาษาที่ผมพิมพ์
 จากนั้นรัน test suite ยืนยัน
 ```
 

@@ -13,6 +13,7 @@ Usage:
 """
 import sys, os, argparse, math
 from datetime import date
+from i18n import tr
 
 sys.path.insert(0, os.path.dirname(__file__))
 _mcp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skills", "garmin_coach_mcp"))
@@ -225,16 +226,18 @@ def build_schedule_plan(race_key: str, temp_c: float, humidity_pct: float,
     p = schedule_plan(rc["dist_km"], na_loss_mg, sched)
 
     print("=" * 60)
-    print(f"💊 NUTRITION CALCULATOR — {rc['name']}  (โหมด: กฎของนักวิ่ง)")
+    print(tr(f"💊 NUTRITION CALCULATOR — {rc['name']}  (mode: runner's own rule)",
+             f"💊 NUTRITION CALCULATOR — {rc['name']}  (โหมด: กฎของนักวิ่ง)"))
     print(f"   {date.today()}  |  {temp_c}°C / {humidity_pct}%RH  |  Est. {duration_min:.0f} min")
     print("=" * 60)
     print(f"💦 Sweat: {sr} L/hr (range {sr_low}–{sr_high}) → {round(total_sweat_l, 1)} L, "
           f"Na loss {round(na_loss_mg)} mg")
     print(f"🎯 ACSM 40–80%: {na_min}–{na_max} mg")
     print()
-    print(f"📋 กฎ: {ELEC} 1 เม็ดทุก {sched.get('prevo_every_km')} km + {GEL} 1 ซองทุก "
+    print(tr(f"📋 Rule: 1 {ELEC} every {sched.get('prevo_every_km')} km + 1 {GEL} every {sched.get('gel_every_km')} km  (never more than {sched.get('max_prevo_per_stop', 1)} {ELEC} at once, nothing in the last {sched.get('skip_last_km', 2)} km)",
+             f"📋 กฎ: {ELEC} 1 เม็ดทุก {sched.get('prevo_every_km')} km + {GEL} 1 ซองทุก "
           f"{sched.get('gel_every_km')} km  (ไม่กิน {ELEC} พร้อมกันเกิน "
-          f"{sched.get('max_prevo_per_stop', 1)} เม็ด, งด {sched.get('skip_last_km', 2)} km สุดท้าย)")
+          f"{sched.get('max_prevo_per_stop', 1)} เม็ด, งด {sched.get('skip_last_km', 2)} km สุดท้าย)"))
     pre = []
     if p["pre_gel"]:
         pre.append(f"{GEL} {p['pre_gel']}")
@@ -250,28 +253,39 @@ def build_schedule_plan(race_key: str, temp_c: float, humidity_pct: float,
     print()
     hrs = duration_min / 60
     carb_hr = round(p["in_race_gels"] * GEL_CARB_G / hrs) if hrs else 0
-    print(f"   รวม: {ELEC} {p['n_prevo']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na "
-          f"= {p['replace_pct']}% of loss")
-    print(f"   คาร์บระหว่างวิ่ง: {p['in_race_gels']} ซอง × {GEL_CARB_G} g ≈ {carb_hr} g/hr")
+    print(tr(f"   Total: {ELEC} {p['n_prevo']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na = {p['replace_pct']}% of loss",
+             f"   รวม: {ELEC} {p['n_prevo']} + {GEL} {p['n_gel']} = {p['plan_na']} mg Na "
+          f"= {p['replace_pct']}% of loss"))
+    print(tr(f"   Carbs while running: {p['in_race_gels']} gels × {GEL_CARB_G} g ≈ {carb_hr} g/hr",
+             f"   คาร์บระหว่างวิ่ง: {p['in_race_gels']} ซอง × {GEL_CARB_G} g ≈ {carb_hr} g/hr"))
     if duration_min > CARB_LONG_RACE_MIN and carb_hr < CARB_TARGET_G_HR:
         gap_km = GEL_CARB_G / CARB_TARGET_G_HR * rc["dist_km"] / hrs
-        print(f"   🟡 แข่งยาว >{CARB_LONG_RACE_MIN} นาที เป้า ~{CARB_TARGET_G_HR} g/hr = {GEL} 1 ซองทุก ~{gap_km:.1f} km "
-              f"— ต้องซ้อมกระเพาะใน long run ก่อน ห้ามลองวันแข่ง")
+        print(tr(f"   🟡 Race longer than {CARB_LONG_RACE_MIN} min, target ~{CARB_TARGET_G_HR} g/hr = 1 {GEL} every ~{gap_km:.1f} km — train your gut in long runs first, never try it on race day",
+                 f"   🟡 แข่งยาว >{CARB_LONG_RACE_MIN} นาที เป้า ~{CARB_TARGET_G_HR} g/hr = {GEL} 1 ซองทุก ~{gap_km:.1f} km "
+              f"— ต้องซ้อมกระเพาะใน long run ก่อน ห้ามลองวันแข่ง"))
     print()
     print("📊 Verdict:")
     if p["replace_pct"] < 40:
         ok_short = duration_min <= 120
-        print(f"   🟡 {p['replace_pct']}% — ต่ำกว่า 40% ACSM. "
-              + ("ใช้เวลา ≤2 ชม. รับได้ถ้าไม่ใช่ salty sweater"
-                 if ok_short else f"เกิน 2 ชม. ({duration_min:.0f} min) — ขาด Na สะสมมากขึ้น")
-              + f" — ถ้าเคยตะคริว/เหงื่อเป็นคราบขาว ลดช่วง {ELEC} เป็นทุก 3 km (ยังทีละ 1 เม็ด)")
+        print(tr(f"   🟡 {p['replace_pct']}% — below the ACSM 40%. ",
+                 f"   🟡 {p['replace_pct']}% — ต่ำกว่า 40% ACSM. ")
+              + (tr("Finish is ≤2 h, so fine unless you are a salty sweater",
+                    "ใช้เวลา ≤2 ชม. รับได้ถ้าไม่ใช่ salty sweater")
+                 if ok_short else tr(f"Longer than 2 h ({duration_min:.0f} min) — the Na deficit keeps growing",
+                                     f"เกิน 2 ชม. ({duration_min:.0f} min) — ขาด Na สะสมมากขึ้น"))
+              + tr(f" — if you have cramped or get white salt stains, take {ELEC} every 3 km (still 1 at a time)",
+                   f" — ถ้าเคยตะคริว/เหงื่อเป็นคราบขาว ลดช่วง {ELEC} เป็นทุก 3 km (ยังทีละ 1 เม็ด)"))
     elif p["replace_pct"] > 80:
-        print(f"   ⚠️  {p['replace_pct']}% — เกิน 80%: ยืดช่วง {ELEC} ออก (เสี่ยง GI)")
+        print(tr(f"   ⚠️  {p['replace_pct']}% — above 80%: space {ELEC} out more (GI risk)",
+                 f"   ⚠️  {p['replace_pct']}% — เกิน 80%: ยืดช่วง {ELEC} ออก (เสี่ยง GI)"))
     else:
-        print(f"   ✅ {p['replace_pct']}% — อยู่ใน ACSM zone (40–80%)")
+        print(tr(f"   ✅ {p['replace_pct']}% — in the ACSM zone (40–80%)",
+                 f"   ✅ {p['replace_pct']}% — อยู่ใน ACSM zone (40–80%)"))
     if p["max_prevo_at_once"] > 1:
-        print(f"   ⚠️  มีจุดที่ {ELEC} >1 เม็ดพร้อมกัน — ขัดกฎ")
-    print("   💧 น้ำเปล่าเป็นหลัก ดื่มตามกระหาย (hyponatremia มาจากดื่มน้ำเกิน ไม่ใช่ Na)")
+        print(tr(f"   ⚠️  Some stops have more than 1 {ELEC} at once — breaks the rule",
+                 f"   ⚠️  มีจุดที่ {ELEC} >1 เม็ดพร้อมกัน — ขัดกฎ"))
+    print(tr("   💧 Mostly plain water, drink to thirst (hyponatremia comes from too much water, not Na)",
+             "   💧 น้ำเปล่าเป็นหลัก ดื่มตามกระหาย (hyponatremia มาจากดื่มน้ำเกิน ไม่ใช่ Na)"))
     print("=" * 60)
     p.update({"sweat_lhr": sr, "na_loss_mg": round(na_loss_mg),
               "na_min": na_min, "na_max": na_max, "carb_g_hr": carb_hr})
@@ -309,7 +323,9 @@ def build_plan(race_key: str, temp_c: float, humidity_pct: float,
     print(f"   Max (80%) : {na_max} mg")
     print()
     print(f"📋 Nutrition Plan:")
-    pre_str = f"{ELEC} {p['pre_caps']} แคป = {pre_na} mg Na" if p["pre_caps"] else "— (ไม่ต้อง preload)"
+    pre_str = tr(f"{ELEC} {p['pre_caps']} caps = {pre_na} mg Na",
+                 f"{ELEC} {p['pre_caps']} แคป = {pre_na} mg Na") if p["pre_caps"] else tr("— (no preload needed)",
+                                                                                      "— (ไม่ต้อง preload)")
     print(f"   Pre-race  : {pre_str}")
     print(f"   Stations  : {rc['stations']} km  ({n_stations} stops)")
     print()
@@ -319,7 +335,7 @@ def build_plan(race_key: str, temp_c: float, humidity_pct: float,
     for idx, km in enumerate(rc["stations"]):
         c = station_caps[idx]
         na = c * PREVO_NA_MG + AMINOVITAL_NA
-        cap_str = f"{c} แคป" if c else "—"
+        cap_str = tr(f"{c} caps", f"{c} แคป") if c else "—"
         print(f"   km {km:<4}  {cap_str:>7}  {na:>5} mg  + {GEL}")
 
     print()
@@ -330,25 +346,32 @@ def build_plan(race_key: str, temp_c: float, humidity_pct: float,
     print()
     print(f"📊 Verdict:")
     if replace_pct < 40:
-        verdict = (f"🟡 {replace_pct}% — ต่ำกว่า 40% (gels เพียว Na ไม่พอ "
-                   + ("แต่ใช้เวลา ≤2 ชม. ยอมรับได้ถ้าไม่ใช่ salty sweater)" if duration_min <= 120
-                      else "และแข่งยาว >2 ชม. — เพิ่ม electrolyte)"))
+        verdict = (tr(f"🟡 {replace_pct}% — below 40% (gels alone do not give enough Na ",
+                      f"🟡 {replace_pct}% — ต่ำกว่า 40% (gels เพียว Na ไม่พอ ")
+                   + (tr("but at ≤2 h that is acceptable unless you are a salty sweater)",
+                         "แต่ใช้เวลา ≤2 ชม. ยอมรับได้ถ้าไม่ใช่ salty sweater)") if duration_min <= 120
+                      else tr("and the race is over 2 h — add electrolytes)",
+                              "และแข่งยาว >2 ชม. — เพิ่ม electrolyte)")))
     elif replace_pct > 80:
-        verdict = (f"⚠️  {replace_pct}% — เกิน 80%: เสี่ยง GI distress + กระหายน้ำ "
-                   f"(ไม่ใช่ hyponatremia — นั่นเกิดจากดื่มน้ำมากเกิน)")
+        verdict = (tr(f"⚠️  {replace_pct}% — above 80%: risk of GI distress + thirst (not hyponatremia — that comes from drinking too much water)",
+                      f"⚠️  {replace_pct}% — เกิน 80%: เสี่ยง GI distress + กระหายน้ำ "
+                   f"(ไม่ใช่ hyponatremia — นั่นเกิดจากดื่มน้ำมากเกิน)"))
     else:
-        verdict = f"✅ {replace_pct}% — อยู่ใน ACSM zone (40–80%) พอดี"
+        verdict = tr(f"✅ {replace_pct}% — inside the ACSM zone (40–80%)",
+                     f"✅ {replace_pct}% — อยู่ใน ACSM zone (40–80%) พอดี")
     print(f"   {verdict}")
 
     # True hyponatremia driver = over-drinking water, not sodium
-    print(f"   💧 Hyponatremia ป้องกันโดย: ดื่มน้ำตามกระหาย ไม่ over-drink "
-          f"(Na ที่กินช่วยป้องกัน ไม่ใช่สาเหตุ)")
+    print(tr(f"   💧 Prevent hyponatremia: drink to thirst, do not over-drink (the Na you take helps; it is not the cause)",
+             f"   💧 Hyponatremia ป้องกันโดย: ดื่มน้ำตามกระหาย ไม่ over-drink "
+          f"(Na ที่กินช่วยป้องกัน ไม่ใช่สาเหตุ)"))
     if humidity_pct > 80:
-        print(f"   ⚠️  Humidity {humidity_pct}% — เหงื่อระเหยยาก ระวัง overheating > Na")
+        print(tr(f"   ⚠️  Humidity {humidity_pct}% — sweat evaporates poorly, watch overheating more than Na",
+                 f"   ⚠️  Humidity {humidity_pct}% — เหงื่อระเหยยาก ระวัง overheating > Na"))
 
     print()
-    print(f"💡 ถ้าต้องการ calibrate sweat rate จริง:")
-    print(f"   ชั่งน้ำหนัก pre/post run แล้วรัน:")
+    print(tr(f"💡 To calibrate your real sweat rate:", f"💡 ถ้าต้องการ calibrate sweat rate จริง:"))
+    print(tr(f"   Weigh yourself before/after a run, then run:", f"   ชั่งน้ำหนัก pre/post run แล้วรัน:"))
     print(f"   python3 nutrition_calculator.py --calibrate \\")
     print(f"     --pre_weight [kg] --post_weight [kg] --fluid_ml [ml] --duration [min]")
     print("=" * 60)
@@ -361,7 +384,8 @@ def _require_products():
     missing = [k for k, v in (("prevo_na_mg", PREVO_NA_MG), ("aminovital_na_mg", AMINOVITAL_NA),
                               ("aminovital_carb_g", GEL_CARB_G)) if v is None]
     if missing:
-        print(f"❌ ใส่ค่าสินค้าใน athlete.json → nutrition_products: {', '.join(missing)} (ดูฉลาก)")
+        print(tr(f"❌ Fill in your products in athlete.json → nutrition_products: {', '.join(missing)} (see the label)",
+                 f"❌ ใส่ค่าสินค้าใน athlete.json → nutrition_products: {', '.join(missing)} (ดูฉลาก)"))
         sys.exit(1)
 
 
@@ -379,8 +403,9 @@ def main():
     parser.add_argument("--duration",   type=float, default=None,
                         help="Estimated race duration (min) — defaults to race preset")
     parser.add_argument("--mode", choices=["auto", "schedule", "stations"], default="auto",
-                        help="schedule = กฎของนักวิ่ง (athlete.json in_race_schedule); "
-                             "stations = solver แบ่งเม็ดตามจุดน้ำ; auto = schedule ถ้ามีกฎ")
+                        help=tr("schedule = the runner's rule (athlete.json in_race_schedule); stations = solver splits caps over water stations; auto = schedule if there is a rule",
+                                "schedule = กฎของนักวิ่ง (athlete.json in_race_schedule); "
+                             "stations = solver แบ่งเม็ดตามจุดน้ำ; auto = schedule ถ้ามีกฎ"))
     parser.add_argument("--prevo-pre",  type=int,   default=None,
                         help="Force pre-race electrolyte caps (default: auto — solver picks)")
     # Calibration mode
@@ -392,12 +417,14 @@ def main():
 
     if args.calibrate:
         if args.pre_weight is None or args.post_weight is None or args.duration is None:
-            print("❌ --calibrate ต้องการ --pre_weight / --post_weight / --duration")
+            print(tr("❌ --calibrate needs --pre_weight / --post_weight / --duration",
+                     "❌ --calibrate ต้องการ --pre_weight / --post_weight / --duration"))
             sys.exit(1)
         sr = calibrate_sweat_rate(args.pre_weight, args.post_weight,
                                   args.fluid_ml, args.duration)
         print(f"🏃 Calibrated sweat rate: {sr} L/hr  (Montain et al. 2007)")
-        print(f"   บันทึกค่านี้ไว้เปรียบเทียบกับ model estimate ใน build_plan()")
+        print(tr(f"   Keep this value to compare with the model estimate in build_plan()",
+                 f"   บันทึกค่านี้ไว้เปรียบเทียบกับ model estimate ใน build_plan()"))
         return
 
     # v1.9: every race used to default to 27 °C / 82 % — Berlin (15 °C) got a
@@ -407,7 +434,8 @@ def main():
         if getattr(args, _a) is None:
             setattr(args, _a, _rcw[_k])
     if args.temp is None or args.humidity is None:
-        print(f"❌ ไม่มีอากาศของ {args.race} — ใส่ expected_temp_c / expected_humidity ใน races.json หรือระบุ --temp --humidity")
+        print(tr(f"❌ No weather for {args.race} — set expected_temp_c / expected_humidity in races.json, or pass --temp --humidity",
+                 f"❌ ไม่มีอากาศของ {args.race} — ใส่ expected_temp_c / expected_humidity ใน races.json หรือระบุ --temp --humidity"))
         sys.exit(1)
 
     duration = args.duration or RACE_CONFIG[args.race]["default_duration_min"]
@@ -416,7 +444,8 @@ def main():
         mode = "schedule" if IN_RACE_SCHEDULE else "stations"
     if mode == "schedule":
         if not IN_RACE_SCHEDULE:
-            print("❌ ไม่มี race_day_nutrition.in_race_schedule ใน athlete.json — ใช้ --mode stations")
+            print(tr("❌ No race_day_nutrition.in_race_schedule in athlete.json — use --mode stations",
+                     "❌ ไม่มี race_day_nutrition.in_race_schedule ใน athlete.json — ใช้ --mode stations"))
             sys.exit(1)
         build_schedule_plan(args.race, args.temp, args.humidity, duration, IN_RACE_SCHEDULE)
     else:

@@ -3,7 +3,7 @@
 **โค้ชวิ่งสำหรับ AI agent ของคุณ อ่านข้อมูล Garmin แล้วแนะนำตามหลัก Jack Daniels' Running Formula**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.1-blue)
+![Version](https://img.shields.io/badge/version-2.2-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -20,7 +20,7 @@
 git clone https://github.com/LiangDej/Project179.git
 cd Project179
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python scripts/demo.py
+P179_LANG=th .venv/bin/python scripts/demo.py
 ```
 
 จะได้สรุปเช้าของนักวิ่งสมมติ (ตัดมาบางส่วน):
@@ -35,6 +35,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 ลองต่อได้ด้วย `demo.py week`, `load`, `race` และ `season`
+
+> เลือกภาษาผลลัพธ์ได้ที่ `"language"` ใน `athlete.json` (`en` หรือ `th`)
 
 ## ใช้กับข้อมูลของตัวเอง
 
@@ -82,6 +84,7 @@ flowchart TD
 
 ## ควรรู้
 
+- **อากาศตั้งต้นเป็นกรุงเทพฯ** ถ้าไม่มีพยากรณ์ คำแนะนำเรื่องความร้อนจะใช้ค่าเฉลี่ยกรุงเทพฯ
 - **ไม่ใช่คำแนะนำทางการแพทย์** ถ้าเจ็บหรือรู้สึกผิดปกติให้หยุดและพบผู้เชี่ยวชาญ ใช้ค่าหัวใจของตัวเองเสมอ ห้ามใช้ค่าตัวอย่าง
 - ไม่เกี่ยวข้องกับ Garmin หรือ Jack Daniels การเชื่อมต่อใช้ library [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) ซึ่งไม่ใช่ของทางการ อาจใช้ไม่ได้ถ้า Garmin เปลี่ยนระบบ
 

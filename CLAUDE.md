@@ -29,6 +29,7 @@ This covers every `*.py` there, current and future (no list to maintain).
 | **Season plan: phases (dates, weekly_km, long_rule) + workout SPECS per phase** | `GarminRawData/training_plan.json` | `config.py` → `training_planner.week_plan` (JD-capped by `jd_rules`) |
 | **เกณฑ์ตัดสินใจ (ACWR, pain, readiness, strides, form, heat) + เส้นทางคำสั่ง** | `GarminRawData/coach_rules.json` (tracked, ไม่มีข้อมูลส่วนตัว) | `coach_rules.py` → `coach_gate` → `readiness` → `session_prescriber` |
 | **คะแนนเจ็บ / ความเร็วลู่ / เจล รายวัน** | `GarminRawData/run_notes.json` (gitignored; เขียนผ่าน `coach.py note`) | `coach_gate.pain_now`, analyzer, scorer |
+| **ภาษาผลลัพธ์ของ tools (`en`/`th`)** | `GarminRawData/athlete.json` → `language` | `i18n.py` (`tr(en, th)` ทุกข้อความต้องมีคู่) |
 | **Where to train (treadmill/outdoor), injury watch-list** | `GarminRawData/athlete.json` → `training_venue`, `injury_watch` | `session_prescriber` (🏠/🌳 label), injury tools |
 
 No literal HR/pace/race/product/date values in tool code — `test_suite.py` has an AST scan that fails if one comes back.
@@ -59,7 +60,7 @@ PROJECT 179 — Garmin-connected Jack Daniels running coach agent.
 ## ✅ Test Suite — รันหลังแก้ tool/config/data ทุกครั้ง
 
 ```bash
-.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 339 checks, exit 0 = ผ่าน
+.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 350 checks, exit 0 = ผ่าน
 (cd GarminRawData/tools && ../../.venv/bin/python3.13 -m unittest tests.test_tools)   # 81 unit tests
 ```
 ข้อสอบใหม่มาจากความผิดพลาดจริงเสมอ (eval): เจอคำตอบผิด → เขียนเคสที่ fail ก่อน แล้วค่อยแก้. CI ใช้ข้อมูลตัวอย่างจาก `tests/make_fixtures.py`.

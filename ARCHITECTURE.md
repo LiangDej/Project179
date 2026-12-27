@@ -79,7 +79,7 @@ Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.p
 | **Race** | `race_scoreboard.py` · `race_predictor.py` · `race_pace_planner.py` · `weather_adjuster.py` · `nutrition_calculator.py` · `post_race_updater.py` |
 | **Data** | `garmin_client.py` · `activity_loader.py` · `race_registry.py` · `run_notes.py` |
 | **Formulas** | `vdot_math.py` · `treadmill_pace_model.py` · `bangkok_climate.py` |
-| **Helpers** | `get_python.sh` · `check_before_push.sh` |
+| **Helpers** | `i18n.py` (English/Thai output) · `get_python.sh` · `check_before_push.sh` |
 
 **Outside `tools/`:** `fetch_incremental.py` and `fetch_wellness.py` are the sync steps that `coach.py` calls.
 `fetch_partner_wellness.py` reads a second account and keeps it separate. `scripts/demo.py` runs the coach on made-up
@@ -93,6 +93,7 @@ data and `scripts/doctor.py` checks a setup.
 | Adjust a limit, such as the ACWR cap | `coach_rules.json` |
 | Answer a new kind of question | Add a route in `coach_rules.json` |
 | Add a readiness rule | Add a vote in `readiness.py`. **Never add a second decision engine** |
+| Add or change a message | Write it in both languages with `tr()` from `i18n.py` |
 | Add a tool | First check that no tool answers it already, then list the new one in section 5 |
 | Fix a wrong answer | Write a failing test first, then fix it |
 

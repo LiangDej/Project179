@@ -29,7 +29,8 @@ GitHub runs the same tests on every pull request.
 3. **No personal or training values in code.** They belong in the data files; limits belong in `coach_rules.json`. A test scans for this.
 4. **Check for an existing tool first.** [ARCHITECTURE.md](ARCHITECTURE.md) section 5 lists them all.
 5. **Training rules need a source**, such as Daniels' Running Formula or a published study.
-6. **No personal data in commits**, screenshots included.
+6. **Every message in both languages:** `tr("English", "ไทย")` from `i18n.py`. If you do not write Thai, repeat the English and say so in the pull request.
+7. **No personal data in commits**, screenshots included.
 
 `CLAUDE.md` and `AGENTS.md` tell AI assistants to ask before they edit tool code. They do not restrict human contributors.
 

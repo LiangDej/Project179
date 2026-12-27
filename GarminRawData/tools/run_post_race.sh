@@ -86,11 +86,11 @@ fi
 
 if ! $APPLY; then
   echo ""
-  echo "💡 Dry-run mode — config.py ไม่ถูกแก้ไข"
-  echo "   เพิ่ม --apply ถ้าต้องการอัปเดตจริง"
+  echo "💡 Dry run — athlete.json was not changed"
+  echo "   Add --apply to update it for real"
   echo ""
   echo "════════════════════════════════════════"
-  echo "✅ Dry-run เสร็จ — config.py ยังไม่ถูกแก้ไข"
+  echo "✅ Dry run done — athlete.json was not changed"
   echo "════════════════════════════════════════"
   exit 0
 fi
@@ -123,6 +123,6 @@ echo "   skill file → synced"
 echo "════════════════════════════════════════"
 echo ""
 echo "📌 Next steps:"
-echo "   1. Restart Claude Desktop เพื่อ reload config"
-echo "   2. วิ่ง daily_brief เช้าวันถัดไป → จะใช้ VDOT ใหม่"
-echo "   3. ดู training plan สัปดาห์ถัดไปด้วย VDOT ใหม่"
+echo "   1. Restart Claude Desktop to reload the config"
+echo "   2. Run daily_brief tomorrow morning → it uses the new VDOT"
+echo "   3. Check next week's plan with the new VDOT"

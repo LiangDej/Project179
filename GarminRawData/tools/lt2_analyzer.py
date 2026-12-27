@@ -47,6 +47,7 @@ import sys
 import argparse
 import statistics
 from pathlib import Path
+from i18n import tr
 
 BASE_DIR = Path(__file__).parent.parent
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
@@ -238,24 +239,30 @@ def confidence(drift_pct, rpe):
     reasons = []
     score = "HIGH"
     if drift_pct is None:
-        return "UNKNOWN", ["ไม่มีข้อมูล drift"]
+        return "UNKNOWN", [tr("no drift data", "ไม่มีข้อมูล drift")]
     if drift_pct <= 5:
-        reasons.append(f"✅ HR drift {drift_pct}% < 5% → steady-state จริง (Friel)")
+        reasons.append(tr(f"✅ HR drift {drift_pct}% < 5% → truly steady state (Friel)",
+                          f"✅ HR drift {drift_pct}% < 5% → steady-state จริง (Friel)"))
     elif drift_pct <= 8:
         score = "MODERATE"
-        reasons.append(f"🟡 HR drift {drift_pct}% (5-8%) → pace อาจสูงกว่า LTHR เล็กน้อย")
+        reasons.append(tr(f"🟡 HR drift {drift_pct}% (5-8%) → pace may be slightly above LTHR",
+                          f"🟡 HR drift {drift_pct}% (5-8%) → pace อาจสูงกว่า LTHR เล็กน้อย"))
     else:
         score = "LOW"
-        reasons.append(f"🔴 HR drift {drift_pct}% > 8% → pace เกิน LTHR, ค่า LTHR สูงเกินจริง")
+        reasons.append(tr(f"🔴 HR drift {drift_pct}% > 8% → pace above LTHR, so this LTHR is too high",
+                          f"🔴 HR drift {drift_pct}% > 8% → pace เกิน LTHR, ค่า LTHR สูงเกินจริง"))
     if rpe is not None:
         if 7 <= rpe <= 8:
-            reasons.append(f"✅ RPE {rpe} ตรงกับ threshold effort (comfortably hard)")
+            reasons.append(tr(f"✅ RPE {rpe} matches threshold effort (comfortably hard)",
+                              f"✅ RPE {rpe} ตรงกับ threshold effort (comfortably hard)"))
         elif rpe > 8:
             if score == "HIGH":
                 score = "MODERATE"
-            reasons.append(f"🟡 RPE {rpe} สูงกว่า threshold → อาจ over-pace")
+            reasons.append(tr(f"🟡 RPE {rpe} is above threshold → maybe over-paced",
+                              f"🟡 RPE {rpe} สูงกว่า threshold → อาจ over-pace"))
         else:
-            reasons.append(f"🟡 RPE {rpe} ต่ำกว่า threshold → อาจ under-pace, LTHR จริงอาจสูงกว่านี้")
+            reasons.append(tr(f"🟡 RPE {rpe} is below threshold → maybe under-paced, true LTHR may be higher",
+                              f"🟡 RPE {rpe} ต่ำกว่า threshold → อาจ under-pace, LTHR จริงอาจสูงกว่านี้"))
     return score, reasons
 
 
@@ -307,42 +314,52 @@ def report(act_id, date_str, a, rpe):
 
     det = "auto-detected" if a["block_detected"] else "manual window"
     print(f"\n🏃 THRESHOLD BLOCK ({det})")
-    print(f"   ช่วง        : นาที {a['block_start_min']} → {a['block_end_min']}  ({a['block_dur_min']} min)")
-    print(f"   ความเร็วเฉลี่ย: {a['block_kmh']} km/h")
+    print(tr(f"   Block       : minute {a['block_start_min']} → {a['block_end_min']}  ({a['block_dur_min']} min)",
+             f"   ช่วง        : นาที {a['block_start_min']} → {a['block_end_min']}  ({a['block_dur_min']} min)"))
+    print(tr(f"   Average speed: {a['block_kmh']} km/h", f"   ความเร็วเฉลี่ย: {a['block_kmh']} km/h"))
     if a["checkpoints"]:
         cps = "  ".join(f"{k} {v}" for k, v in a["checkpoints"].items())
-        print(f"   HR ราย checkpoint: {cps} bpm")
-    print(f"   HR สูงสุด   : {a['hr_max_block']} bpm")
+        print(tr(f"   HR at checkpoints: {cps} bpm", f"   HR ราย checkpoint: {cps} bpm"))
+    print(tr(f"   Max HR      : {a['hr_max_block']} bpm", f"   HR สูงสุด   : {a['hr_max_block']} bpm"))
 
     print(f"\n📐 STEADY-STATE VALIDITY (Friel decoupling)")
     if a["drift_bpm"] is not None:
-        print(f"   HR drift ครึ่งแรก→ครึ่งหลัง: {a['drift_bpm']:+} bpm ({a['drift_pct']:+}%)")
+        print(tr(f"   HR drift first→second half: {a['drift_bpm']:+} bpm ({a['drift_pct']:+}%)",
+                 f"   HR drift ครึ่งแรก→ครึ่งหลัง: {a['drift_bpm']:+} bpm ({a['drift_pct']:+}%)"))
 
     print(f"\n🎯 LTHR (Lactate Threshold HR) = {lthr} bpm")
-    print(f"   = avg HR ของ {a['lthr_window_min']:.0f} นาทีสุดท้าย (Friel protocol)")
+    print(tr(f"   = avg HR of the last {a['lthr_window_min']:.0f} min (Friel protocol)",
+             f"   = avg HR ของ {a['lthr_window_min']:.0f} นาทีสุดท้าย (Friel protocol)"))
     print(f"   Confidence: {conf}")
     for r in reasons:
         print(f"      {r}")
 
     # Compare to current config assumption
     cur_lo, cur_hi = current_t_band()
-    print(f"\n🔍 เทียบ config ปัจจุบัน (Karvonen, ประมาณการ)")
-    print(f"   Z3 Threshold เดิม : {cur_lo}–{cur_hi} bpm")
+    print(tr(f"\n🔍 Compared with the current config (Karvonen, estimate)",
+             f"\n🔍 เทียบ config ปัจจุบัน (Karvonen, ประมาณการ)"))
+    print(tr(f"   Current Z3 Threshold: {cur_lo}–{cur_hi} bpm", f"   Z3 Threshold เดิม : {cur_lo}–{cur_hi} bpm"))
     if cur_hi is not None:
         diff = lthr - cur_hi
         if abs(diff) <= 2:
-            verdict = "✅ ตรงกับค่าวัดจริง — config แม่นอยู่แล้ว ไม่ต้องแก้"
+            verdict = tr("✅ Matches the measurement — the config is right, change nothing",
+                         "✅ ตรงกับค่าวัดจริง — config แม่นอยู่แล้ว ไม่ต้องแก้")
         elif diff > 2:
-            verdict = f"🔼 LTHR สูงกว่าขอบบนเดิม {diff} bpm — zones เดิมอาจต่ำไป (Easy/T เพดานต่ำเกิน)"
+            verdict = tr(f"🔼 LTHR is {diff} bpm above the current upper bound — current zones may be too low (Easy/T ceilings too low)",
+                         f"🔼 LTHR สูงกว่าขอบบนเดิม {diff} bpm — zones เดิมอาจต่ำไป (Easy/T เพดานต่ำเกิน)")
         else:
-            verdict = f"🔽 LTHR ต่ำกว่าขอบบนเดิม {abs(diff)} bpm — zones เดิมอาจสูงไป (ระวังซ้อม T หนักเกิน)"
+            verdict = tr(f"🔽 LTHR is {abs(diff)} bpm below the current upper bound — current zones may be too high (risk of running T too hard)",
+                         f"🔽 LTHR ต่ำกว่าขอบบนเดิม {abs(diff)} bpm — zones เดิมอาจสูงไป (ระวังซ้อม T หนักเกิน)")
         if conf != "HIGH" and abs(diff) > 2:
-            verdict += f"\n                      ⚠️ แต่ confidence={conf} → อย่าเพิ่งสรุป (max-effort/drift สูง = LTHR เกินจริง)"
-        print(f"   LTHR วัดได้       : {lthr} bpm  →  {verdict}")
+            verdict += tr(f"\n                      ⚠️ but confidence={conf} → do not conclude yet (max effort/high drift = LTHR reads too high)",
+                          f"\n                      ⚠️ แต่ confidence={conf} → อย่าเพิ่งสรุป (max-effort/drift สูง = LTHR เกินจริง)")
+        print(tr(f"   Measured LTHR     : {lthr} bpm  →  {verdict}",
+                 f"   LTHR วัดได้       : {lthr} bpm  →  {verdict}"))
 
     # Recommended Daniels bands anchored on measured LTHR
     dz = daniels_zones(lthr, rhr, mhr)
-    print(f"\n📋 เสนอ HR ZONES ใหม่ (anchor บน LTHR วัดจริง — Daniels E/M/T/I/R)")
+    print(tr(f"\n📋 Suggested new HR ZONES (anchored on measured LTHR — Daniels E/M/T/I/R)",
+             f"\n📋 เสนอ HR ZONES ใหม่ (anchor บน LTHR วัดจริง — Daniels E/M/T/I/R)"))
     labels = {"E": "Easy", "M": "Marathon", "T": "Threshold", "I": "Interval", "R": "Repetition"}
     for k in ("E", "M", "T", "I", "R"):
         lo, hi = dz[k]
@@ -356,13 +373,18 @@ def report(act_id, date_str, a, rpe):
         print(f"   {name:<16}: {lo}–{hi} bpm")
 
     print(f"\n{'─'*60}")
-    print("💡 ขั้นต่อไป (ไม่แก้ config อัตโนมัติ — รอ approve):")
+    print(tr("💡 Next step (config is never changed automatically — needs your approval):",
+             "💡 ขั้นต่อไป (ไม่แก้ config อัตโนมัติ — รอ approve):"))
     if conf == "HIGH":
-        print("   ค่า confidence สูง → พร้อมเสนอแก้ athlete.json → lthr (zones คำนวณตามเอง)")
-        print(f"   T-zone ใหม่ที่เสนอ = {dz['T'][0]}–{dz['T'][1]} bpm (เดิม {cur_lo}–{cur_hi})")
+        print(tr("   High confidence → ready to suggest a change in athlete.json → lthr (zones follow)",
+                 "   ค่า confidence สูง → พร้อมเสนอแก้ athlete.json → lthr (zones คำนวณตามเอง)"))
+        print(tr(f"   Suggested new T-zone = {dz['T'][0]}–{dz['T'][1]} bpm (was {cur_lo}–{cur_hi})",
+                 f"   T-zone ใหม่ที่เสนอ = {dz['T'][0]}–{dz['T'][1]} bpm (เดิม {cur_lo}–{cur_hi})"))
     elif conf in ("MODERATE", "LOW"):
-        print("   ค่า confidence ยังไม่สูง → แนะนำ re-test หรือใช้ค่านี้แบบ provisional")
-        print("   (ถ้า drift สูง = วันนั้นวิ่งเกิน LTHR จริง ค่าที่ได้จะสูงกว่าความจริง)")
+        print(tr("   Confidence is not high yet → re-test, or use this value as provisional",
+                 "   ค่า confidence ยังไม่สูง → แนะนำ re-test หรือใช้ค่านี้แบบ provisional"))
+        print(tr("   (high drift = you ran above true LTHR that day, so the value reads too high)",
+                 "   (ถ้า drift สูง = วันนั้นวิ่งเกิน LTHR จริง ค่าที่ได้จะสูงกว่าความจริง)"))
     print(f"{'='*60}")
 
 
@@ -372,10 +394,12 @@ def main():
     g.add_argument("--latest", action="store_true")
     g.add_argument("--id", type=int)
     p.add_argument("--main-start", type=float, default=None,
-                   help="manual: นาทีที่เริ่ม main block (ถ้าไม่ auto-detect)")
+                   help=tr("manual: minute the main block starts (if auto-detect fails)",
+                           "manual: นาทีที่เริ่ม main block (ถ้าไม่ auto-detect)"))
     p.add_argument("--main-end", type=float, default=None,
-                   help="manual: นาทีที่จบ main block")
-    p.add_argument("--rpe", type=int, default=None, help="RPE 1-10 ตอนจบ main (เพิ่ม confidence)")
+                   help=tr("manual: minute the main block ends", "manual: นาทีที่จบ main block"))
+    p.add_argument("--rpe", type=int, default=None, help=tr("RPE 1-10 at the end of the main block (adds confidence)",
+                                                            "RPE 1-10 ตอนจบ main (เพิ่ม confidence)"))
     args = p.parse_args()
 
     if args.latest:
@@ -388,12 +412,14 @@ def main():
     data = fetch_details(act_id)
     rows = extract_series(data)
     if not rows:
-        print("❌ ไม่มี HR time-series ใน activity นี้")
+        print(tr("❌ This activity has no HR time series", "❌ ไม่มี HR time-series ใน activity นี้"))
         return
     a = analyze(rows, args.main_start, args.main_end)
     if a is None:
-        print("❌ หา threshold block ไม่เจอ (ไม่มีช่วงความเร็ว ≥11 km/h ต่อเนื่อง ≥10 นาที)")
-        print("   ลองระบุเอง: --main-start <min> --main-end <min>")
+        print(tr("❌ No threshold block found (nothing at ≥11 km/h for ≥10 minutes in a row)",
+                 "❌ หา threshold block ไม่เจอ (ไม่มีช่วงความเร็ว ≥11 km/h ต่อเนื่อง ≥10 นาที)"))
+        print(tr("   Set it yourself: --main-start <min> --main-end <min>",
+                 "   ลองระบุเอง: --main-start <min> --main-end <min>"))
         return
     report(act_id, date_str, a, args.rpe)
 

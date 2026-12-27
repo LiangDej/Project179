@@ -13,6 +13,7 @@ import os, sys, json, argparse, math
 from datetime import date, timedelta
 from pathlib import Path
 from collections import defaultdict
+from i18n import tr
 
 sys.path.insert(0, os.path.dirname(__file__))
 CACHE_DIR = Path(__file__).resolve().parent.parent / "wellness"
@@ -29,12 +30,13 @@ def backfill_health_cache(days: int = 90):
     try:
         from garmin_client import get_client, get_health_cached
     except ImportError:
-        print("❌ garmin_client ไม่พบ — รันจาก GarminRawData/tools/ ครับ")
+        print(tr("❌ garmin_client not found — run this from GarminRawData/tools/",
+                 "❌ garmin_client ไม่พบ — รันจาก GarminRawData/tools/ ครับ"))
         return
 
     acts = load_activities()
     if not acts:
-        print("❌ ไม่พบ running_activities_all.json")
+        print(tr("❌ running_activities_all.json not found", "❌ ไม่พบ running_activities_all.json"))
         return
 
     cutoff = date.today() - timedelta(days=days)
@@ -77,7 +79,8 @@ def backfill_health_cache(days: int = 90):
 
     print(f"\n✅ Done — fetched: {fetched} | skipped: {skipped} | failed: {failed}")
     if fetched > 0:
-        print("   รัน sleep_correlator.py --insight อีกครั้งเพื่อดูผล")
+        print(tr("   Run sleep_correlator.py --insight again to see the result",
+                 "   รัน sleep_correlator.py --insight อีกครั้งเพื่อดูผล"))
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +168,8 @@ def correlate(days: int = 90, show_insight: bool = False):
         })
 
     if not rows:
-        print("ไม่มีข้อมูลเพียงพอ — ต้องมี wellness/ + activities ที่ match กัน")
+        print(tr("Not enough data — needs wellness/ + activities on matching days",
+                 "ไม่มีข้อมูลเพียงพอ — ต้องมี wellness/ + activities ที่ match กัน"))
         return
 
     # Bucket by sleep quality
@@ -205,8 +209,10 @@ def correlate(days: int = 90, show_insight: bool = False):
         num = sum((x-xm)*(y-ym) for x,y in zip(xs,ys))
         den = math.sqrt(sum((x-xm)**2 for x in xs) * sum((y-ym)**2 for y in ys))
         r = round(num/den, 3) if den > 0 else 0
-        direction = "↓ HR ต่ำลงเมื่อนอนดีขึ้น ✅" if r < -0.2 else \
-                    "↑ ความสัมพันธ์อ่อน" if abs(r) < 0.2 else "↑ HR สูงขึ้นเมื่อนอนดีขึ้น (?)"
+        direction = tr("↓ lower HR after better sleep ✅", "↓ HR ต่ำลงเมื่อนอนดีขึ้น ✅") if r < -0.2 else \
+                    tr("↑ weak relationship",
+                       "↑ ความสัมพันธ์อ่อน") if abs(r) < 0.2 else tr("↑ higher HR after better sleep (?)",
+                                                                 "↑ HR สูงขึ้นเมื่อนอนดีขึ้น (?)")
         print(f"📊 Correlation (sleep ↔ run HR next morning): r = {r}  {direction}")
         print()
 
@@ -224,10 +230,13 @@ def correlate(days: int = 90, show_insight: bool = False):
         if poor and good:
             hr_diff = round(avg(good, "run_hr") - avg(poor, "run_hr") if avg(good, "run_hr") and avg(poor, "run_hr") else 0, 1)
             if hr_diff < 0:
-                print(f"   นอนดี (≥80) → HR ถัดไปต่ำกว่านอนแย่ {abs(hr_diff)} bpm")
-                print(f"   = ออกแรงน้อยกว่าที่ pace เดิม หรือวิ่งได้เร็วกว่าที่ HR เดิม")
+                print(tr(f"   Good sleep (≥80) → next HR is {abs(hr_diff)} bpm lower than after bad sleep",
+                         f"   นอนดี (≥80) → HR ถัดไปต่ำกว่านอนแย่ {abs(hr_diff)} bpm"))
+                print(tr(f"   = less effort at the same pace, or faster at the same HR",
+                         f"   = ออกแรงน้อยกว่าที่ pace เดิม หรือวิ่งได้เร็วกว่าที่ HR เดิม"))
             else:
-                print(f"   ข้อมูลยังน้อยเกินไปสรุปได้ชัดเจน — เก็บข้อมูลต่อไป")
+                print(tr(f"   Still too little data for a clear conclusion — keep collecting",
+                         f"   ข้อมูลยังน้อยเกินไปสรุปได้ชัดเจน — เก็บข้อมูลต่อไป"))
 
     print()
     print("📋 Recent Data Points:")

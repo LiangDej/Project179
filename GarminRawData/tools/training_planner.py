@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 import sys, os, argparse, re
 from datetime import date, timedelta
+from i18n import tr
 
 sys.path.insert(0, os.path.dirname(__file__))
 _mcp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skills", "garmin_coach_mcp"))
@@ -282,13 +283,15 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
 
     print("=" * 70)
     print(f"📅 TRAINING PLANNER — {race['name']}")
-    print(f"   VDOT {vdot} | Race: {race_date} | {weeks_total} สัปดาห์")
+    print(tr(f"   VDOT {vdot} | Race: {race_date} | {weeks_total} weeks",
+             f"   VDOT {vdot} | Race: {race_date} | {weeks_total} สัปดาห์"))
     print(f"   Generated: {today}")
     print("=" * 70)
     print()
 
     # Header
-    print(f"{'#':<4} {'สัปดาห์':<12} {'Phase':<14} {'km':>5} {'Quality':>8}  Sessions")
+    print(tr(f"{'#':<4} {'week':<12} {'Phase':<14} {'km':>5} {'Quality':>8}  Sessions",
+             f"{'#':<4} {'สัปดาห์':<12} {'Phase':<14} {'km':>5} {'Quality':>8}  Sessions"))
     print("-" * 70)
 
     mondays = [start + timedelta(weeks=w) for w in range(weeks_total)]
@@ -322,7 +325,8 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         marker = ""
         if week_start <= race_date <= week_end:
             marker = "🏁 RACE"
-            sessions = f"🏁 {race['name']} — {race_date} (km = ไม่รวมระยะแข่ง)"
+            sessions = tr(f"🏁 {race['name']} — {race_date} (km = without the race itself)",
+                          f"🏁 {race['name']} — {race_date} (km = ไม่รวมระยะแข่ง)")
         elif wp["is_deload"]:
             marker = "🔄 deload"
         elif km == peak_km and phase_name not in ("taper", "recovery"):
@@ -339,8 +343,10 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
 
     print()
     print(f"⭐ Peak week: {peak_km} km")
-    print(f"⚠️ {len(over)} สัปดาห์เกินเพดาน ACWR {RULES['load']['acwr_max']} — ปรับ km_weeks ใน training_plan.json"
-          if over else f"✅ ทุกสัปดาห์อยู่ใต้เพดาน ACWR {RULES['load']['acwr_max']}")
+    print(tr(f"⚠️ {len(over)} weeks above the ACWR cap {RULES['load']['acwr_max']} — change km_weeks in training_plan.json",
+             f"⚠️ {len(over)} สัปดาห์เกินเพดาน ACWR {RULES['load']['acwr_max']} — ปรับ km_weeks ใน training_plan.json")
+          if over else tr(f"✅ Every week is under the ACWR cap {RULES['load']['acwr_max']}",
+                          f"✅ ทุกสัปดาห์อยู่ใต้เพดาน ACWR {RULES['load']['acwr_max']}"))
     print()
 
     # Paces reference
@@ -434,8 +440,9 @@ def _acwr_capped(phase_info: dict, monday: date, km: int) -> tuple[int, str | No
     cap = week_cap_km(monday, weeks)
     if cap is None or km <= cap:
         return km, None
-    return cap, (f"ระยะ {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: "
-                 f"เฉลี่ย {RULES['load']['prev_weeks']} สัปดาห์ก่อน {chronic_km(monday, weeks):.0f} km)")
+    return cap, (tr(f"distance {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: average of the last {RULES['load']['prev_weeks']} weeks {chronic_km(monday, weeks):.0f} km)",
+                    f"ระยะ {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: "
+                 f"เฉลี่ย {RULES['load']['prev_weeks']} สัปดาห์ก่อน {chronic_km(monday, weeks):.0f} km)"))
 
 
 def projected_acwr(plan: list) -> dict:

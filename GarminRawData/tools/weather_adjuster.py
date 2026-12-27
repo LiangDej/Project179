@@ -16,6 +16,7 @@ Setup:
 from __future__ import annotations
 import sys, os, json, math, argparse
 from datetime import date, datetime, timezone
+from i18n import tr
 
 sys.path.insert(0, os.path.dirname(__file__))
 _mcp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skills", "garmin_coach_mcp"))
@@ -267,7 +268,8 @@ def forecast_lookahead(race: str, race_time_str: str = "03:30",
               f"{wbgt:>5.1f}° {pen:>5.1f}%  {risk}")
 
     print("=" * 70)
-    print("💡 รัน `--race ... ` (ไม่มี --forecast) เพื่อ full plan ของวันเดียว")
+    print(tr("💡 Run `--race ... ` (without --forecast) for a full plan for one day",
+             "💡 รัน `--race ... ` (ไม่มี --forecast) เพื่อ full plan ของวันเดียว"))
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +306,7 @@ def run(race: str, weather: dict, race_time_str: str = "03:30", base_pace_str: s
     elif wbgt < 28:
         risk = "🟠 High Risk"
     else:
-        risk = "🔴 Extreme — พิจารณา withdraw"
+        risk = tr("🔴 Extreme — consider withdrawing", "🔴 Extreme — พิจารณา withdraw")
 
     # Adjusted paces (from VDOT_PACES T/M)
     rhr = ATHLETE["rhr"]
@@ -376,19 +378,24 @@ def run(race: str, weather: dict, race_time_str: str = "03:30", base_pace_str: s
         if IN_RACE_SCHEDULE:
             # athlete's own dosing rule — same plan nutrition_calculator prints
             sp_ = schedule_plan(rc["dist_km"], na_loss, IN_RACE_SCHEDULE)
-            prevo_note = (f"{_elec} {sp_['n_prevo']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} "
+            prevo_note = (tr(f"{_elec} {sp_['n_prevo']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} by the rule (every {IN_RACE_SCHEDULE.get('prevo_every_km')}/{IN_RACE_SCHEDULE.get('gel_every_km')} km) = {sp_['replace_pct']}% Na replacement [ACSM 40–80%]",
+                             f"{_elec} {sp_['n_prevo']} + {NUTRITION.get('gel_name') or 'Gel'} {sp_['n_gel']} "
                           f"ตามกฎ (ทุก {IN_RACE_SCHEDULE.get('prevo_every_km')}/{IN_RACE_SCHEDULE.get('gel_every_km')} km) "
-                          f"= {sp_['replace_pct']}% Na replacement [ACSM 40–80%]")
+                          f"= {sp_['replace_pct']}% Na replacement [ACSM 40–80%]"))
         else:
             na_min, na_max = na_requirement(sr, duration_min)
             n_stations = len(rc["stations"])
             pc = plan_caps(na_loss, na_min, na_max, n_stations)
             stations_str = ", ".join(f"km {k}" for k in rc["stations"])
-            pre_txt = f"{pc['pre_caps']} แคปก่อนปืน" if pc["pre_caps"] else "ไม่ต้อง preload"
-            prevo_note = (f"{_elec} {pre_txt} + รวม {pc['caps_total']} แคป กระจาย {n_stations} station "
-                          f"({stations_str}) = {pc['replace_pct']}% Na replacement [ACSM 40–80%]")
+            pre_txt = tr(f"{pc['pre_caps']} caps before the gun",
+                         f"{pc['pre_caps']} แคปก่อนปืน") if pc["pre_caps"] else tr("no preload needed",
+                                                                               "ไม่ต้อง preload")
+            prevo_note = (tr(f"{_elec} {pre_txt} + {pc['caps_total']} caps in total over {n_stations} stations ({stations_str}) = {pc['replace_pct']}% Na replacement [ACSM 40–80%]",
+                             f"{_elec} {pre_txt} + รวม {pc['caps_total']} แคป กระจาย {n_stations} station "
+                          f"({stations_str}) = {pc['replace_pct']}% Na replacement [ACSM 40–80%]"))
     except Exception:
-        prevo_note = "ดู nutrition_calculator.py สำหรับแผน Na ที่แม่นยำ"
+        prevo_note = tr("see nutrition_calculator.py for an exact Na plan",
+                        "ดู nutrition_calculator.py สำหรับแผน Na ที่แม่นยำ")
 
     print("=" * 60)
     print(f"🌡️  WEATHER ADJUSTER — {loc['name']}")
@@ -407,7 +414,8 @@ def run(race: str, weather: dict, race_time_str: str = "03:30", base_pace_str: s
     print(f"❤️  HR Ceiling Adj: {hr_adj:+d} bpm")
     print()
     print(f"📋 Adjusted Segment Plan:")
-    print(f"   {'ช่วง':<12} {'Pace':>10}  {'HR ceiling':>12}  Notes")
+    print(tr(f"   {'segment':<12} {'Pace':>10}  {'HR ceiling':>12}  Notes",
+             f"   {'ช่วง':<12} {'Pace':>10}  {'HR ceiling':>12}  Notes"))
     print("   " + "-" * 50)
     for i, (seg, pace, note) in enumerate(segments):
         ceil_str = f"< {adj_ceilings[i]}" if adj_ceilings[i] < mhr else "🔥 max"
@@ -455,7 +463,8 @@ def main():
 
     args.time = args.time or _race_start(args.race)
     if not args.time:
-        print(f"❌ ไม่มีเวลาปล่อยตัวของ {args.race} — ใส่ start_time ใน races.json หรือระบุ --time HH:MM")
+        print(tr(f"❌ No start time for {args.race} — set start_time in races.json, or pass --time HH:MM",
+                 f"❌ ไม่มีเวลาปล่อยตัวของ {args.race} — ใส่ start_time ใน races.json หรือระบุ --time HH:MM"))
         sys.exit(1)
 
     if args.forecast:
@@ -475,7 +484,8 @@ def main():
         if weather is None:
             print("⚠️  No API key or fetch failed — using monthly climate averages")
             print("   💡 Add OPENWEATHER_API_KEY to ~/.config/garmin-coach/.env for live data")
-            print(f"   💡 หรือระบุเอง: --manual --temp 24 --humidity 80 --wind 2 --dew 20")
+            print(tr(f"   💡 Or set it yourself: --manual --temp 24 --humidity 80 --wind 2 --dew 20",
+                     f"   💡 หรือระบุเอง: --manual --temp 24 --humidity 80 --wind 2 --dew 20"))
             print()
             _month = None
             if args.date:

@@ -14,6 +14,7 @@ import os, sys, json, argparse
 from datetime import date, timedelta
 from pathlib import Path
 from collections import defaultdict
+from i18n import tr
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "wellness"
 
@@ -160,36 +161,46 @@ def crash_report(records: list[dict]) -> dict:
     if streak == 0:
         severity   = "none"
         emoji      = "✅"
-        headline   = "HRV เมื่อคืนอยู่ในช่วงปกติ — ไม่มีสัญญาณ crash"
+        headline   = tr("HRV last night is in the normal range — no sign of a crash",
+                        "HRV เมื่อคืนอยู่ในช่วงปกติ — ไม่มีสัญญาณ crash")
         advice     = []
     elif streak < 3:
         severity   = "watch"
         emoji      = "🟡"
-        headline   = f"HRV เมื่อคืนต่ำกว่าช่วงปกติ {streak} คืนติด — watch mode"
+        headline   = tr(f"HRV below the normal range {streak} nights in a row — watch mode",
+                        f"HRV เมื่อคืนต่ำกว่าช่วงปกติ {streak} คืนติด — watch mode")
         advice     = [
-            "ลด intensity ลง 20% หากซ้อม quality",
-            "นอนก่อน 22:00 คืนนี้",
-            "ติดตามต่อ 1–2 วัน ก่อนตัดสินใจ",
+            tr("Cut intensity by 20% if you do a quality session", "ลด intensity ลง 20% หากซ้อม quality"),
+            tr("In bed before 22:00 tonight", "นอนก่อน 22:00 คืนนี้"),
+            tr("Watch 1–2 more days before deciding", "ติดตามต่อ 1–2 วัน ก่อนตัดสินใจ"),
         ]
     elif streak < 5:
         severity   = "crash"
         emoji      = "🔴"
-        headline   = f"HRV CRASH — เมื่อคืนต่ำกว่าช่วงปกติ {streak} คืนติด"
+        headline   = tr(f"HRV CRASH — below the normal range {streak} nights in a row",
+                        f"HRV CRASH — เมื่อคืนต่ำกว่าช่วงปกติ {streak} คืนติด")
         advice     = [
-            "ยกเลิก Quality session ทั้งหมดจนกว่า HRV กลับ BALANCED",
-            f"วิ่ง Easy ≤ 6km HR < {_e_ceiling()} หรือพักเต็ม วันเว้นวัน",
-            "นอน ≥ 8h | หลีกเลี่ยงแอลกอฮอล์และคาเฟอีนบ่าย",
-            "ตรวจ RHR เช้า — ถ้า >baseline+5 → REST เต็มวัน",
+            tr("Cancel all Quality sessions until HRV is BALANCED again",
+               "ยกเลิก Quality session ทั้งหมดจนกว่า HRV กลับ BALANCED"),
+            tr(f"Run Easy ≤ 6km HR < {_e_ceiling()} or rest fully, every other day",
+               f"วิ่ง Easy ≤ 6km HR < {_e_ceiling()} หรือพักเต็ม วันเว้นวัน"),
+            tr("Sleep ≥ 8h | avoid alcohol and afternoon caffeine",
+               "นอน ≥ 8h | หลีกเลี่ยงแอลกอฮอล์และคาเฟอีนบ่าย"),
+            tr("Check morning RHR — if >baseline+5 → full REST day",
+               "ตรวจ RHR เช้า — ถ้า >baseline+5 → REST เต็มวัน"),
         ]
     else:
         severity   = "overreach"
         emoji      = "🚨"
-        headline   = f"OVERREACHING ALARM — HRV ต่ำกว่าช่วงปกติ {streak} คืนติด (≥5)"
+        headline   = tr(f"OVERREACHING ALARM — HRV below the normal range {streak} nights in a row (≥5)",
+                        f"OVERREACHING ALARM — HRV ต่ำกว่าช่วงปกติ {streak} คืนติด (≥5)")
         advice     = [
-            "หยุดซ้อม 3–5 วัน recovery block ทันที",
-            "Easy walk หรือ yoga เท่านั้น — ห้ามวิ่ง",
-            "ตรวจร่างกาย: ปัสสาวะสีเหลืองเข้ม, น้ำหนักลด, หัวใจเต้นเร็วตอนตื่น?",
-            "พิจารณาปรึกษาแพทย์ถ้า streak ยาวนานกว่านี้",
+            tr("Stop training for 3–5 days, start a recovery block now", "หยุดซ้อม 3–5 วัน recovery block ทันที"),
+            tr("Easy walk or yoga only — no running", "Easy walk หรือ yoga เท่านั้น — ห้ามวิ่ง"),
+            tr("Check your body: dark yellow urine, weight loss, fast heartbeat on waking?",
+               "ตรวจร่างกาย: ปัสสาวะสีเหลืองเข้ม, น้ำหนักลด, หัวใจเต้นเร็วตอนตื่น?"),
+            tr("Consider seeing a doctor if the streak goes on longer than this",
+               "พิจารณาปรึกษาแพทย์ถ้า streak ยาวนานกว่านี้"),
         ]
 
     return {
@@ -215,11 +226,12 @@ def main():
 
     records = load_health(args.days)
     if not records:
-        print("❌ ไม่พบ health cache — รัน daily_brief.py ก่อน")
+        print(tr("❌ No health cache found — run daily_brief.py first",
+                 "❌ ไม่พบ health cache — รัน daily_brief.py ก่อน"))
         return
 
     print("=" * 60)
-    print(f"💓 HRV TREND ANALYZER — {args.days} วันย้อนหลัง")
+    print(tr(f"💓 HRV TREND ANALYZER — last {args.days} days", f"💓 HRV TREND ANALYZER — {args.days} วันย้อนหลัง"))
     print(f"   {len(records)} data points | today: {date.today()}")
     print("=" * 60)
     print()
@@ -240,11 +252,13 @@ def main():
     hrv_pct = round(balanced_count / len(records) * 100, 1) if records else 0
 
     print(f"📊 Baselines ({args.days}d):")
-    print(f"   RHR baseline       : {rhr_baseline} bpm  (median {RHR_BASELINE_WINDOW} วันก่อนวันนี้ — ใช้ตัวเดียวกับ daily_brief)")
+    print(tr(f"   RHR baseline       : {rhr_baseline} bpm  (median of the {RHR_BASELINE_WINDOW} days before today — same as daily_brief)",
+             f"   RHR baseline       : {rhr_baseline} bpm  (median {RHR_BASELINE_WINDOW} วันก่อนวันนี้ — ใช้ตัวเดียวกับ daily_brief)"))
     print(f"   RHR last 7d avg    : {rhr_recent7_avg} bpm  "
           f"{'⚠️ +' + str(round(rhr_recent7_avg - rhr_baseline, 1)) + ' vs baseline' if rhr_recent7_avg and rhr_baseline and rhr_recent7_avg > rhr_baseline + 2 else '✅'}")
-    print(f"   HRV BALANCED rate  : {hrv_pct}%  "
-          f"{'🟢 ดี' if hrv_pct >= 70 else '🟡 ปานกลาง' if hrv_pct >= 50 else '🔴 ต่ำ'}")
+    print(tr(f"   HRV BALANCED rate  : {hrv_pct}%  {'🟢 good' if hrv_pct >= 70 else '🟡 fair' if hrv_pct >= 50 else '🔴 low'}",
+             f"   HRV BALANCED rate  : {hrv_pct}%  "
+          f"{'🟢 ดี' if hrv_pct >= 70 else '🟡 ปานกลาง' if hrv_pct >= 50 else '🔴 ต่ำ'}"))
     if bb_highs:
         bb_avg = round(sum(bb_highs)/len(bb_highs), 1)
         bb_recent = [r.get("bb_high") for r in records[-7:] if r.get("bb_high")]
@@ -269,18 +283,21 @@ def main():
 
     warn_flags = []
     if unbalanced_streak >= 3:
-        warn_flags.append(f"🔴 HRV เมื่อคืนต่ำกว่าช่วงปกติ {unbalanced_streak} คืนติด → overreaching signal")
+        warn_flags.append(tr(f"🔴 HRV below the normal range {unbalanced_streak} nights in a row → overreaching signal",
+                             f"🔴 HRV เมื่อคืนต่ำกว่าช่วงปกติ {unbalanced_streak} คืนติด → overreaching signal"))
     if rhr_elevated_days >= 5:
-        warn_flags.append(f"🔴 RHR สูงกว่า baseline 14 วัน ({rhr_elevated_days}/14 วัน) → systemic fatigue")
+        warn_flags.append(tr(f"🔴 RHR above baseline over 14 days ({rhr_elevated_days}/14 days) → systemic fatigue",
+                             f"🔴 RHR สูงกว่า baseline 14 วัน ({rhr_elevated_days}/14 วัน) → systemic fatigue"))
     if rhr_recent7_avg and rhr_baseline and rhr_recent7_avg > rhr_baseline + 4:
-        warn_flags.append(f"🟡 RHR 7d avg สูงกว่า baseline {round(rhr_recent7_avg-rhr_baseline,1)} bpm")
+        warn_flags.append(tr(f"🟡 RHR 7d avg is {round(rhr_recent7_avg-rhr_baseline,1)} bpm above baseline",
+                             f"🟡 RHR 7d avg สูงกว่า baseline {round(rhr_recent7_avg-rhr_baseline,1)} bpm"))
 
     print("⚕️  Overtraining Check:")
     if warn_flags:
         for w in warn_flags:
             print(f"   {w}")
     else:
-        print(f"   ✅ LOW risk — ไม่มีสัญญาณ overtraining")
+        print(tr(f"   ✅ LOW risk — no overtraining signals", f"   ✅ LOW risk — ไม่มีสัญญาณ overtraining"))
     print()
 
     # HRV Crash detector (--crash or embedded in --warn output)
@@ -292,7 +309,8 @@ def main():
         for a in crash["advice"]:
             print(f"      • {a}")
     if crash["max_streak"] > 0 and crash["streak"] != crash["max_streak"]:
-        print(f"   (max streak in window: {crash['max_streak']} วัน)")
+        print(tr(f"   (max streak in window: {crash['max_streak']} days)",
+                 f"   (max streak in window: {crash['max_streak']} วัน)"))
     print()
 
     if args.warn or args.crash:
@@ -308,7 +326,8 @@ def main():
         by_week[str(week_start)].append(r)
 
     print(f"📅 Weekly HRV + RHR Summary:")
-    print(f"   {'สัปดาห์':<12} {'days':>5} {'BALANCED%':>10} {'avg RHR':>8} {'avg BB↑':>8}")
+    print(tr(f"   {'week':<12} {'days':>5} {'BALANCED%':>10} {'avg RHR':>8} {'avg BB↑':>8}",
+             f"   {'สัปดาห์':<12} {'days':>5} {'BALANCED%':>10} {'avg RHR':>8} {'avg BB↑':>8}"))
     print("   " + "-" * 46)
     for ws in sorted(by_week.keys())[-8:]:
         week = by_week[ws]
@@ -324,8 +343,9 @@ def main():
     # ---------------------------------------------------------------------------
     # Daily log (last 21 days)
     # ---------------------------------------------------------------------------
-    print(f"📋 Daily Log (21 วันล่าสุด):")
-    print(f"   {'Date':<12} {'HRV 7d':<12} {'คืนนั้น':>8} {'ช่วงปกติ':>9} {'RHR':>5} {'BB↑':>5} {'Sleep':>6}")
+    print(tr(f"📋 Daily Log (last 21 days):", f"📋 Daily Log (21 วันล่าสุด):"))
+    print(tr(f"   {'Date':<12} {'HRV 7d':<12} {'night':>8} {'normal':>9} {'RHR':>5} {'BB↑':>5} {'Sleep':>6}",
+             f"   {'Date':<12} {'HRV 7d':<12} {'คืนนั้น':>8} {'ช่วงปกติ':>9} {'RHR':>5} {'BB↑':>5} {'Sleep':>6}"))
     print("   " + "-" * 64)
     for r in records[-21:]:
         hrv = r.get("hrv_status") or "?"

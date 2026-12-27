@@ -29,6 +29,7 @@ import math
 import argparse
 from pathlib import Path
 from datetime import date, datetime, timedelta
+from i18n import tr
 
 BASE_DIR     = Path(__file__).parent.parent
 MASTER_PATH  = BASE_DIR / "QualitySessionLog" / "sessions_master.json"
@@ -271,8 +272,9 @@ def estimate_current_vdot(sessions: list, n_recent: int = 5) -> tuple:
         # Warn if quality_hr_avg missing → fallback to full-session avg_hr (includes WU/CD)
         # interval sessions are estimated from pace, not HR → no HR warning
         if q_hr is None and s.get("avg_hr") and "interval" not in (s.get("session_type") or "").lower():
-            missing_hr_warn.append(f"  ⚠️  {s['date']} [{aid}]: quality_hr_avg ไม่อยู่ใน sessions_master "
-                                   f"→ ใช้ avg_hr={s['avg_hr']} แทน (รวม WU/CD — อาจ overestimate)")
+            missing_hr_warn.append(tr(f"  ⚠️  {s['date']} [{aid}]: quality_hr_avg is not in sessions_master → using avg_hr={s['avg_hr']} instead (includes WU/CD — may overestimate)",
+                                      f"  ⚠️  {s['date']} [{aid}]: quality_hr_avg ไม่อยู่ใน sessions_master "
+                                   f"→ ใช้ avg_hr={s['avg_hr']} แทน (รวม WU/CD — อาจ overestimate)"))
         v = estimate_vdot_from_session(s, quality_hr_avg=q_hr)
         if v:
             estimates.append((s["date"], s["session_type"], v, q_hr))
@@ -291,9 +293,11 @@ def estimate_current_vdot(sessions: list, n_recent: int = 5) -> tuple:
     rejected = [e for e in estimates if abs(e[2] - base) > PLAUSIBLE_BAND]
     estimates = [e for e in estimates if abs(e[2] - base) <= PLAUSIBLE_BAND]
     if rejected:
-        print(f"\n⚠️  ตัด session ที่ค่าประมาณเพี้ยน (ห่าง VDOT ยืนยัน > ±{PLAUSIBLE_BAND}) — น่าจะเป็น data artefact:")
+        print(tr(f"\n⚠️  Dropped sessions with odd estimates (more than ±{PLAUSIBLE_BAND} from confirmed VDOT) — probably a data artefact:",
+                 f"\n⚠️  ตัด session ที่ค่าประมาณเพี้ยน (ห่าง VDOT ยืนยัน > ±{PLAUSIBLE_BAND}) — น่าจะเป็น data artefact:"))
         for d, st, v, _ in rejected:
-            print(f"     {d}  {st:<20} ~{v}  (เช่น pace ทั้ง session รวม WU/พัก)")
+            print(tr(f"     {d}  {st:<20} ~{v}  (e.g. pace of the whole session including WU/rest)",
+                     f"     {d}  {st:<20} ~{v}  (เช่น pace ทั้ง session รวม WU/พัก)"))
 
     if not estimates:
         return None, []
@@ -418,7 +422,7 @@ def _run(args) -> dict:
     print(f"{'='*60}")
 
     if not sessions:
-        print("⚠️  ไม่พบ session log — รัน:")
+        print(tr("⚠️  No session log found — run:", "⚠️  ไม่พบ session log — รัน:"))
         print("   python3 post_session_analyzer.py --latest --update-log")
         print(f"{'='*60}\n")
         result["error"] = "no session log"
@@ -427,7 +431,8 @@ def _run(args) -> dict:
     est_vdot, used = estimate_current_vdot(sessions)
 
     if not est_vdot:
-        print("⚠️  ไม่มี quality session ในlog ที่ประเมิน VDOT ได้")
+        print(tr("⚠️  The log has no quality session that can be used to estimate VDOT",
+                 "⚠️  ไม่มี quality session ในlog ที่ประเมิน VDOT ได้"))
         print(f"{'='*60}\n")
         result["error"] = "no usable quality session"
         return result
@@ -435,27 +440,36 @@ def _run(args) -> dict:
     baseline_vdot = ATHLETE["vdot"]
 
     _cal_date = ATHLETE.get("vdot_calibration_date", "TT")
-    print(f"\n  ✅ VDOT ยืนยัน (race-confirmed, {_cal_date}) : {baseline_vdot}")
-    print(f"  🔬 VDOT ประมาณการ (training estimate only)  : {est_vdot}")
+    print(tr(f"\n  ✅ Confirmed VDOT (race-confirmed, {_cal_date}) : {baseline_vdot}",
+             f"\n  ✅ VDOT ยืนยัน (race-confirmed, {_cal_date}) : {baseline_vdot}"))
+    print(tr(f"  🔬 Estimated VDOT (training estimate only)  : {est_vdot}",
+             f"  🔬 VDOT ประมาณการ (training estimate only)  : {est_vdot}"))
     print()
-    print(f"  ⚠️  VDOT ประมาณการ ≠ VDOT จริง")
-    print(f"      ใช้ได้เฉพาะ 'เทียบทิศทางการพัฒนา' เท่านั้น")
-    print(f"      VDOT จริงต้องยืนยันจากผลแข่งตามหลัก Jack Daniels เสมอ")
+    print(tr(f"  ⚠️  Estimated VDOT ≠ real VDOT", f"  ⚠️  VDOT ประมาณการ ≠ VDOT จริง"))
+    print(tr(f"      Use it only to see the direction of progress",
+             f"      ใช้ได้เฉพาะ 'เทียบทิศทางการพัฒนา' เท่านั้น"))
+    print(tr(f"      Real VDOT must be confirmed by a race result, as Jack Daniels says",
+             f"      VDOT จริงต้องยืนยันจากผลแข่งตามหลัก Jack Daniels เสมอ"))
 
     delta = round(est_vdot - baseline_vdot, 1)
     if delta >= 1.0:
-        print(f"\n  📈 Training signal: Fitness น่าจะพัฒนาขึ้นประมาณ {delta} points")
-        print(f"      (ยืนยันได้เฉพาะหลังแข่งครั้งถัดไป)")
+        print(tr(f"\n  📈 Training signal: fitness has probably improved by about {delta} points",
+                 f"\n  📈 Training signal: Fitness น่าจะพัฒนาขึ้นประมาณ {delta} points"))
+        print(tr(f"      (confirmed only after your next race)", f"      (ยืนยันได้เฉพาะหลังแข่งครั้งถัดไป)"))
     elif delta <= -1.0:
-        print(f"\n  📉 Training signal: ต่ำกว่า baseline {abs(delta)} points (อาจล้า/ร้อน/HR เพี้ยน — ไม่ใช่ VDOT ลดจริง)")
+        print(tr(f"\n  📉 Training signal: {abs(delta)} points below baseline (maybe tired/hot/bad HR — not a real VDOT drop)",
+                 f"\n  📉 Training signal: ต่ำกว่า baseline {abs(delta)} points (อาจล้า/ร้อน/HR เพี้ยน — ไม่ใช่ VDOT ลดจริง)"))
     else:
-        print(f"\n  🟡 Training signal: Fitness ใกล้เคียง baseline ({delta:+})")
+        print(tr(f"\n  🟡 Training signal: fitness is close to baseline ({delta:+})",
+                 f"\n  🟡 Training signal: Fitness ใกล้เคียง baseline ({delta:+})"))
 
     newest = max(d for d, *_ in used)
     age = (date.today() - date.fromisoformat(newest)).days
     if age > STALE_LOG_DAYS:
-        print(f"\n  ⏳ STALE: quality session ล่าสุดที่ใช้ได้คือ {newest} ({age} วันก่อน)")
-        print(f"      ตัวเลขนี้สะท้อนฟิตช่วงนั้น ไม่ใช่วันนี้ — อย่าใช้ตัดสินใจ")
+        print(tr(f"\n  ⏳ STALE: the last usable quality session is {newest} ({age} days ago)",
+                 f"\n  ⏳ STALE: quality session ล่าสุดที่ใช้ได้คือ {newest} ({age} วันก่อน)"))
+        print(tr(f"      This number reflects your fitness then, not today — do not decide with it",
+                 f"      ตัวเลขนี้สะท้อนฟิตช่วงนั้น ไม่ใช่วันนี้ — อย่าใช้ตัดสินใจ"))
 
     result.update({
         "training_estimate": est_vdot, "delta_vs_confirmed": delta,
@@ -465,27 +479,32 @@ def _run(args) -> dict:
                           for d, t, v, q in used],
     })
 
-    print(f"\n  📋 Sessions ที่ใช้ประเมิน ({len(used)} sessions):")
+    print(tr(f"\n  📋 Sessions used for the estimate ({len(used)} sessions):",
+             f"\n  📋 Sessions ที่ใช้ประเมิน ({len(used)} sessions):"))
     for d, stype, v, q_hr in used:
         hr_note = f" | quality HR: {q_hr}" if q_hr else ""
-        print(f"     {d}  {stype:<20}  training estimate: ~{v}{hr_note} (ไม่ใช่ VDOT จริง)")
+        print(tr(f"     {d}  {stype:<20}  training estimate: ~{v}{hr_note} (not real VDOT)",
+                 f"     {d}  {stype:<20}  training estimate: ~{v}{hr_note} (ไม่ใช่ VDOT จริง)"))
 
     # Predicted race times
     print(f"\n{'─'*60}")
-    print(f"  🏁 Predicted Race Times (based on training estimate — ไม่ใช่ VDOT จริง)")
+    print(tr(f"  🏁 Predicted Race Times (based on training estimate — not real VDOT)",
+             f"  🏁 Predicted Race Times (based on training estimate — ไม่ใช่ VDOT จริง)"))
     print(f"{'─'*60}")
 
     hm_pred = predict_race_time(est_vdot, 21097.5)
     fm_pred = predict_race_time(est_vdot, 42195.0)
 
     print(f"  Half Marathon (21.1 km) : {fmt_time(hm_pred)}")
-    print(f"  Full Marathon (42.2 km) : {fmt_time(fm_pred)}  (VDOT ล้วน — สมมติ endurance เต็ม)")
+    print(tr(f"  Full Marathon (42.2 km) : {fmt_time(fm_pred)}  (VDOT alone — assumes full endurance)",
+             f"  Full Marathon (42.2 km) : {fmt_time(fm_pred)}  (VDOT ล้วน — สมมติ endurance เต็ม)"))
     _fef = ATHLETE.get("fm_endurance_factor", 1.0) or 1.0
     result["predictions"] = {"hm": fmt_time(hm_pred), "fm_vdot_only": fmt_time(fm_pred),
                              "fm_endurance_factor": _fef}
     if _fef != 1.0:
         fm_pred = fm_pred * _fef
-        print(f"  Full Marathon (personal) : {fmt_time(fm_pred)}  (× {_fef} endurance factor จาก FM จริง — ใช้ตัวนี้)")
+        print(tr(f"  Full Marathon (personal) : {fmt_time(fm_pred)}  (× {_fef} endurance factor from your real marathon — use this one)",
+                 f"  Full Marathon (personal) : {fmt_time(fm_pred)}  (× {_fef} endurance factor จาก FM จริง — ใช้ตัวนี้)"))
     result["predictions"]["fm_personal"] = fmt_time(fm_pred)
     result["goals"] = []
 
@@ -500,7 +519,9 @@ def _run(args) -> dict:
         gap_vdot    = ATHLETE["vdot"]  # approximate: 1 VDOT ≈ 2-3 min HM
         vdot_needed = compute_vdot(21097.5, goal_min)
         vdot_gap    = round((vdot_needed or 0) - est_vdot, 1)
-        status      = "✅ ทำได้แล้วตามฟิตปัจจุบัน" if gap_min <= 0 else f"⚠️  ยังขาด {fmt_time(abs(gap_min))} | ต้องการ VDOT {vdot_needed:.1f} (gap {vdot_gap:+})"
+        status      = tr("✅ within reach at current fitness",
+                         "✅ ทำได้แล้วตามฟิตปัจจุบัน") if gap_min <= 0 else tr(f"⚠️  still {fmt_time(abs(gap_min))} short | needs VDOT {vdot_needed:.1f} (gap {vdot_gap:+})",
+                                                                          f"⚠️  ยังขาด {fmt_time(abs(gap_min))} | ต้องการ VDOT {vdot_needed:.1f} (gap {vdot_gap:+})")
         print(f"     Goal {gkey} {g['label']}: {status}")
         result["goals"].append({"dist": "HM", "race": _HM_RACE_NAME, "key": gkey, "label": g["label"],
                                 "goal": fmt_time(goal_min), "met": gap_min <= 0,
@@ -509,7 +530,8 @@ def _run(args) -> dict:
 
     # FM goal analysis
     if _FM_RACE_DATE == "—" and not args.goal_fm:
-        print(f"\n  🏁 FM Goal Analysis: ไม่มี FM ที่กำลังจะมาถึงใน races.json (ใช้ --goal-fm ถ้าต้องการ)")
+        print(tr(f"\n  🏁 FM Goal Analysis: no upcoming marathon in races.json (use --goal-fm if you want one)",
+                 f"\n  🏁 FM Goal Analysis: ไม่มี FM ที่กำลังจะมาถึงใน races.json (ใช้ --goal-fm ถ้าต้องการ)"))
         FM_GOALS.clear()
     else:
         print(f"\n  🏁 FM Goal Analysis ({_FM_RACE_NAME}, {_FM_RACE_DATE}):")
@@ -521,14 +543,17 @@ def _run(args) -> dict:
         gap_min     = fm_pred - goal_min          # fm_pred is already × factor
         req         = fm_goal_requirements(goal_min, est_vdot, _fef)
         if gap_min <= 0:
-            status = "✅ ทำได้แล้ว (แต่ต้องผ่าน race-specific training ก่อน)"
+            status = tr("✅ within reach (after race-specific training)",
+                        "✅ ทำได้แล้ว (แต่ต้องผ่าน race-specific training ก่อน)")
         else:
-            status = (f"⚠️  ยังขาด {fmt_time(abs(gap_min))} | ต้องการ VDOT {req['vdot_needed']} "
-                      f"(gap {req['vdot_gap']:+}) ที่ endurance factor {_fef}")
+            status = (tr(f"⚠️  still {fmt_time(abs(gap_min))} short | needs VDOT {req['vdot_needed']} (gap {req['vdot_gap']:+}) at endurance factor {_fef}",
+                         f"⚠️  ยังขาด {fmt_time(abs(gap_min))} | ต้องการ VDOT {req['vdot_needed']} "
+                      f"(gap {req['vdot_gap']:+}) ที่ endurance factor {_fef}"))
         print(f"     Goal {gkey} {g['label']}: {status}")
         if gap_min > 0 and _fef != 1.0 and req["factor_needed_at_current_vdot"]:
-            print(f"        ↳ หรือ: VDOT เท่าเดิม แต่ลด endurance factor เหลือ ≤ "
-                  f"{req['factor_needed_at_current_vdot']} (long run 30-32 km / fuelling / สนามเย็น)")
+            print(tr(f"        ↳ or: same VDOT, but lower the endurance factor to ≤ {req['factor_needed_at_current_vdot']} (long runs 30-32 km / fuelling / cool course)",
+                     f"        ↳ หรือ: VDOT เท่าเดิม แต่ลด endurance factor เหลือ ≤ "
+                  f"{req['factor_needed_at_current_vdot']} (long run 30-32 km / fuelling / สนามเย็น)"))
         result["goals"].append({"dist": "FM", "race": _FM_RACE_NAME, "key": gkey, "label": g["label"],
                                 "goal": fmt_time(goal_min), "met": gap_min <= 0,
                                 "short_by": None if gap_min <= 0 else fmt_time(gap_min),
@@ -538,20 +563,25 @@ def _run(args) -> dict:
     # Breakthrough sessions (pace-only, heat-adjusted) — one-way "faster than expected" flag
     bts = find_breakthroughs(sessions)
     result["breakthroughs"] = bts
-    print(f"\n  ⚡ Breakthrough ({BREAKTHROUGH_WEEKS} สัปดาห์, outdoor quality, pace ปรับร้อน ≥ VDOT ยืนยัน +{BREAKTHROUGH_THRESHOLD}):")
+    print(tr(f"\n  ⚡ Breakthrough ({BREAKTHROUGH_WEEKS} weeks, outdoor quality, heat-adjusted pace ≥ confirmed VDOT +{BREAKTHROUGH_THRESHOLD}):",
+             f"\n  ⚡ Breakthrough ({BREAKTHROUGH_WEEKS} สัปดาห์, outdoor quality, pace ปรับร้อน ≥ VDOT ยืนยัน +{BREAKTHROUGH_THRESHOLD}):"))
     if bts:
         for b in bts:
-            print(f"     {b['date']}  {b['session_type']:<14} {b['quality_km']}km @ {b['pace']}"
-                  f" → {b['pace_equiv']} [ปรับร้อน+เทียบวิ่งต่อเนื่อง] | pace-VDOT {b['pace_vdot']}")
-        print(f"     → สัญญาณว่าอาจพร้อม TT/แข่งเพื่อยืนยัน VDOT ใหม่ (ยังไม่ใช่ VDOT จริง)")
+            print(tr(f"     {b['date']}  {b['session_type']:<14} {b['quality_km']}km @ {b['pace']} → {b['pace_equiv']} [heat-adjusted + continuous-run equivalent] | pace-VDOT {b['pace_vdot']}",
+                     f"     {b['date']}  {b['session_type']:<14} {b['quality_km']}km @ {b['pace']}"
+                  f" → {b['pace_equiv']} [ปรับร้อน+เทียบวิ่งต่อเนื่อง] | pace-VDOT {b['pace_vdot']}"))
+        print(tr(f"     → you may be ready for a TT/race to confirm a new VDOT (not a real VDOT yet)",
+                 f"     → สัญญาณว่าอาจพร้อม TT/แข่งเพื่อยืนยัน VDOT ใหม่ (ยังไม่ใช่ VDOT จริง)"))
     else:
-        print(f"     ไม่มี")
+        print(tr(f"     none", f"     ไม่มี"))
 
     print(f"\n  ─────────────────────────────────────────────────────────")
     print(f"  ⚠️  DISCLAIMER (Jack Daniels Protocol)")
-    print(f"     ตัวเลขข้างต้นคือ 'training-based estimate' เท่านั้น")
-    print(f"     ห้ามใช้อัพเดต VDOT ใน athlete.json (อัปจากผลแข่ง/TT เท่านั้น)")
-    print(f"     VDOT จะอัพเดตได้เมื่อมีผลแข่งจริงเท่านั้น")
+    print(tr(f"     The numbers above are only a 'training-based estimate'",
+             f"     ตัวเลขข้างต้นคือ 'training-based estimate' เท่านั้น"))
+    print(tr(f"     Never use them to update VDOT in athlete.json (only a race/TT result can)",
+             f"     ห้ามใช้อัพเดต VDOT ใน athlete.json (อัปจากผลแข่ง/TT เท่านั้น)"))
+    print(tr(f"     VDOT changes only with a real race result", f"     VDOT จะอัพเดตได้เมื่อมีผลแข่งจริงเท่านั้น"))
     print(f"{'='*60}\n")
     return result
 

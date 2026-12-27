@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from i18n import tr
 
 from coach_rules import RULES
 
@@ -131,26 +132,32 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
     Returns dict: decision, reason, cap_km (None = no cap), others [str].
     """
     if day_type == "rest":
-        return {"decision": "REST", "reason": "🛌 วันพักตามตาราง ห้ามซ้อมเด็ดขาด",
+        return {"decision": "REST", "reason": tr("🛌 Scheduled rest day — no training at all",
+                                                 "🛌 วันพักตามตาราง ห้ามซ้อมเด็ดขาด"),
                 "cap_km": 0, "others": []}
     if day_type == "strength":
         # v1.8.1: strength used to check BB only — day 1 after a marathon, a
         # moderate knee, HRV crash or RHR +8 all still said "GO squat".
         why = []
         if pain in ("moderate", "stop"):
-            why.append(f"🟡 เจ็บระดับ {pain} — Mobility เท่านั้น")
+            why.append(tr(f"🟡 Pain level {pain} — mobility only", f"🟡 เจ็บระดับ {pain} — Mobility เท่านั้น"))
         if recovery and recovery[1] <= math.ceil(recovery[2] * STRENGTH_RECOVERY_FRACTION):
-            why.append(f"🟡 ฟื้นหลังแข่ง {recovery[0]} วันที่ {recovery[1]} — Mobility เท่านั้น")
+            why.append(tr(f"🟡 Race recovery {recovery[0]}, day {recovery[1]} — mobility only",
+                          f"🟡 ฟื้นหลังแข่ง {recovery[0]} วันที่ {recovery[1]} — Mobility เท่านั้น"))
         if not planning:
             if bb is not None and bb < BB_STRENGTH_MIN:
-                why.append("🟡 BB ต่ำมาก — ลด Weight Training เหลือ Mobility เท่านั้น")
+                why.append(tr("🟡 Very low BB — swap weight training for mobility only",
+                              "🟡 BB ต่ำมาก — ลด Weight Training เหลือ Mobility เท่านั้น"))
             if (hrv_status or "").lower() == "unbalanced":
-                why.append("🟡 HRV เมื่อคืนต่ำกว่าช่วงปกติ — Mobility เท่านั้น")
+                why.append(tr("🟡 HRV last night below the normal range — mobility only",
+                              "🟡 HRV เมื่อคืนต่ำกว่าช่วงปกติ — Mobility เท่านั้น"))
             if rhr and rhr_baseline and rhr - rhr_baseline >= RHR_HIGH_DELTA:
-                why.append(f"🟡 RHR +{rhr - rhr_baseline:g} — อาจป่วย: Mobility เท่านั้น")
+                why.append(tr(f"🟡 RHR +{rhr - rhr_baseline:g} — you may be getting ill: mobility only",
+                              f"🟡 RHR +{rhr - rhr_baseline:g} — อาจป่วย: Mobility เท่านั้น"))
         if why:
             return {"decision": "MODIFY", "reason": why[0], "cap_km": None, "others": why[1:]}
-        return {"decision": "GO", "reason": "✅ ทำ Strength ตามแผน", "cap_km": None, "others": []}
+        return {"decision": "GO", "reason": tr("✅ Do strength as planned",
+                                               "✅ ทำ Strength ตามแผน"), "cap_km": None, "others": []}
 
     is_q = day_type in ("quality1", "quality2")
     is_hard = is_q or day_type == "long"
@@ -162,46 +169,60 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
 
     if recovery and is_hard:
         votes.append(("MODIFY", EASY_CAP_KM,
-                      f"🟡 ฟื้นหลังแข่ง {recovery[0]} วันที่ {recovery[1]}/{recovery[2]} "
-                      f"(JD: easy 1 วันต่อ {JD_RECOVERY_KM_PER_DAY:g} km ที่แข่ง)"))
+                      tr(f"🟡 Race recovery {recovery[0]}, day {recovery[1]}/{recovery[2]} (JD: 1 easy day per {JD_RECOVERY_KM_PER_DAY:g} km raced)",
+                         f"🟡 ฟื้นหลังแข่ง {recovery[0]} วันที่ {recovery[1]}/{recovery[2]} "
+                      f"(JD: easy 1 วันต่อ {JD_RECOVERY_KM_PER_DAY:g} km ที่แข่ง)")))
     if no_quality and is_q:
-        votes.append(("MODIFY", EASY_CAP_KM, f"🟡 Taper T-{taper_days} — ช่วงท้าย taper: Quality → Easy"))
+        votes.append(("MODIFY", EASY_CAP_KM, tr(f"🟡 Taper T-{taper_days} — late taper: Quality → Easy",
+                                                f"🟡 Taper T-{taper_days} — ช่วงท้าย taper: Quality → Easy")))
     if pain == "stop":
-        votes.append(("REST", 0, "🔴 เจ็บถึงเกณฑ์หยุดวิ่ง — พักวิ่ง (elliptical ได้เฉพาะถ้าไม่เจ็บ)"))
+        votes.append(("REST", 0, tr("🔴 Pain has reached the stop limit — no running (elliptical only if it does not hurt)",
+                                    "🔴 เจ็บถึงเกณฑ์หยุดวิ่ง — พักวิ่ง (elliptical ได้เฉพาะถ้าไม่เจ็บ)")))
     if pain in ("mild", "moderate") and is_hard:
         votes.append(("MODIFY", EASY_CAP_KM if pain == "mild" else _R["moderate_cap_km"],
-                      f"🟡 มีอาการบาดเจ็บ ({pain}) — ลดระดับเป็น Easy Run เท่านั้น"))
+                      tr(f"🟡 Injury symptoms ({pain}) — reduced to an Easy Run only",
+                         f"🟡 มีอาการบาดเจ็บ ({pain}) — ลดระดับเป็น Easy Run เท่านั้น")))
     if not planning:
         if room_km is not None and day_km and day_km > room_km:
             if room_km < MIN_RUN_KM:
-                votes.append(("REST", 0, "🔴 ระยะสัปดาห์นี้เต็มเพดาน ACWR แล้ว — พักวิ่ง"))
+                votes.append(("REST", 0, tr("🔴 This week's distance has reached the ACWR cap — no running",
+                                            "🔴 ระยะสัปดาห์นี้เต็มเพดาน ACWR แล้ว — พักวิ่ง")))
             else:
-                votes.append(("MODIFY", int(room_km), f"🟡 เหลือระยะใต้เพดาน ACWR อีก {room_km:g} km — วิ่งไม่เกินนี้"))
+                votes.append(("MODIFY", int(room_km), tr(f"🟡 {room_km:g} km left under the ACWR cap — do not run more than this",
+                                                         f"🟡 เหลือระยะใต้เพดาน ACWR อีก {room_km:g} km — วิ่งไม่เกินนี้")))
         if bb is None:
-            votes.append(("CAUTION", None, "⚠️ ไม่พบข้อมูล Body Battery — ใช้ความรู้สึกตัวเองตัดสิน"))
+            votes.append(("CAUTION", None, tr("⚠️ No Body Battery data — go by how you feel",
+                                              "⚠️ ไม่พบข้อมูล Body Battery — ใช้ความรู้สึกตัวเองตัดสิน")))
         if rhr_d is not None:
             if rhr_d >= RHR_HIGH_DELTA:
-                votes.append(("MODIFY", SHORT_CAP_KM, f"🟡 RHR {rhr} สูงกว่า baseline +{rhr_d:g} bpm — "
-                                                      "ยังไม่ฟื้น/อาจป่วย: Easy สั้น ≤40 นาที หรือพัก"))
+                votes.append(("MODIFY", SHORT_CAP_KM, tr(f"🟡 RHR {rhr} is +{rhr_d:g} bpm above baseline — not recovered/maybe ill: short Easy ≤40 min, or rest",
+                                                         f"🟡 RHR {rhr} สูงกว่า baseline +{rhr_d:g} bpm — "
+                                                      "ยังไม่ฟื้น/อาจป่วย: Easy สั้น ≤40 นาที หรือพัก")))
             elif rhr_d >= RHR_WARN_DELTA and is_hard:
                 votes.append(("MODIFY", EASY_CAP_KM,
-                              f"🟡 RHR {rhr} สูงกว่า baseline +{rhr_d:g} bpm — ตัด Quality/Long → Easy"))
+                              tr(f"🟡 RHR {rhr} is +{rhr_d:g} bpm above baseline — Quality/Long → Easy",
+                                 f"🟡 RHR {rhr} สูงกว่า baseline +{rhr_d:g} bpm — ตัด Quality/Long → Easy")))
         if hrv == "unbalanced":
             if bb is not None and bb < BB_STRENGTH_MIN:
-                votes.append(("REST", 0, "🔴 HRV ต่ำกว่าช่วงปกติ + BB ต่ำมาก — ร่างกายล้าสะสม พักผ่อน 100%"))
+                votes.append(("REST", 0, tr("🔴 HRV below the normal range + very low BB — built-up fatigue, rest 100%",
+                                            "🔴 HRV ต่ำกว่าช่วงปกติ + BB ต่ำมาก — ร่างกายล้าสะสม พักผ่อน 100%")))
             else:
                 votes.append(("MODIFY", EASY_CAP_KM if is_hard else SHORT_CAP_KM,
-                              "🟡 HRV เมื่อคืนต่ำกว่าช่วงปกติ — ระบบประสาทไม่พร้อม ปรับลดความหนักลง"))
+                              tr("🟡 HRV last night below the normal range — nervous system not ready, lower the intensity",
+                                 "🟡 HRV เมื่อคืนต่ำกว่าช่วงปกติ — ระบบประสาทไม่พร้อม ปรับลดความหนักลง")))
         if bb is not None:
             if bb < BB_REST:
-                votes.append(("REST", 0, "🔴 BB ต่ำมาก — พักผ่อน อย่าฝืน"))
+                votes.append(("REST", 0, tr("🔴 Very low BB — rest, do not push", "🔴 BB ต่ำมาก — พักผ่อน อย่าฝืน")))
             elif bb < BB_LOW:
-                votes.append(("MODIFY", SHORT_CAP_KM, "🟡 BB ต่ำ — Easy สั้นเท่านั้น"))
+                votes.append(("MODIFY", SHORT_CAP_KM, tr("🟡 Low BB — short Easy only",
+                                                         "🟡 BB ต่ำ — Easy สั้นเท่านั้น")))
             elif (bb < BB_QUALITY_OK or hrv in ("unbalanced", "high")) and is_q:
-                votes.append(("MODIFY", EASY_CAP_KM, "🟡 BB ปานกลาง/HRV ไม่ balanced — ลด Quality → Easy Run แทน"))
+                votes.append(("MODIFY", EASY_CAP_KM, tr("🟡 Medium BB/HRV not balanced — Easy Run instead of Quality",
+                                                        "🟡 BB ปานกลาง/HRV ไม่ balanced — ลด Quality → Easy Run แทน")))
         if hrv in ("unknown", "") and is_q:
             # no HRV (watch off / API) is not evidence of fatigue — caution only
-            votes.append(("CAUTION", None, "⚠️ ไม่มีค่า HRV เมื่อคืน — ใช้ BB/RHR/ความรู้สึกประกอบ"))
+            votes.append(("CAUTION", None, tr("⚠️ No HRV for last night — use BB/RHR/how you feel",
+                                              "⚠️ ไม่มีค่า HRV เมื่อคืน — ใช้ BB/RHR/ความรู้สึกประกอบ")))
 
     rank = {"REST": 3, "MODIFY": 2, "CAUTION": 1}
     if votes:
@@ -210,8 +231,10 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
         return {"decision": d, "reason": msg, "cap_km": cap,
                 "others": [v[2] for v in votes[1:]]}
     if is_q:
-        return {"decision": "GO", "reason": "✅ พร้อมเต็มที่ — วิ่ง Quality ตามแผน", "cap_km": None, "others": []}
-    return {"decision": "GO", "reason": "✅ พร้อม — วิ่งตามแผน", "cap_km": None, "others": []}
+        return {"decision": "GO", "reason": tr("✅ Fully ready — run Quality as planned",
+                                               "✅ พร้อมเต็มที่ — วิ่ง Quality ตามแผน"), "cap_km": None, "others": []}
+    return {"decision": "GO", "reason": tr("✅ Ready — run as planned",
+                                           "✅ พร้อม — วิ่งตามแผน"), "cap_km": None, "others": []}
 
 
 def readiness_decision(bb, hrv_status, day_type, pain="none", taper_days=None,

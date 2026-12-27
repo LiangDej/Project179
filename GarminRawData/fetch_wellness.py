@@ -27,6 +27,7 @@ SESSIONS_MASTER = BASE_DIR / "QualitySessionLog" / "sessions_master.json"
 ACTS_FILE       = BASE_DIR / "running_activities_all.json"
 
 sys.path.insert(0, str(TOOLS_DIR))
+from i18n import tr          # noqa: E402
 from garmin_client import get_client, sync_wellness_day  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
@@ -104,8 +105,9 @@ def sync_day(client, date_str: str):
 
 def main():
     parser = argparse.ArgumentParser(description="Garmin wellness master data sync")
-    parser.add_argument("--date", help="วันที่ YYYY-MM-DD (default: today)")
-    parser.add_argument("--days", type=int, default=1, help="ย้อนหลัง N วัน")
+    parser.add_argument("--date", help=tr("date YYYY-MM-DD (default: today)",
+                                          "วันที่ YYYY-MM-DD (default: today)"))
+    parser.add_argument("--days", type=int, default=1, help=tr("last N days", "ย้อนหลัง N วัน"))
     args = parser.parse_args()
 
     client = get_client()

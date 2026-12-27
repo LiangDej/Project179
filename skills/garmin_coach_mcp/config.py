@@ -68,6 +68,7 @@ import sys as _sys
 _TOOLS_DIR = _Path(__file__).resolve().parent.parent.parent / "GarminRawData" / "tools"
 if str(_TOOLS_DIR) not in _sys.path:
     _sys.path.insert(0, str(_TOOLS_DIR))
+from i18n import tr          # noqa: E402
 from vdot_math import jd_paces as _jd_paces          # noqa: E402
 from jd_rules import (JD_E_MAX_PCT_HRMAX,            # noqa: E402
                       render_quality as _render_quality, render_long as _render_long)
@@ -174,7 +175,8 @@ def _day_nutrition(src: dict | None = None) -> dict:
         if not d:
             return pre or "-"
         return (f"{pre + ' + ' if pre else ''}{d.get('pre_60min', '')} (T-60) → {d.get('pre_15min', '')} (T-15)"
-                + (f" → ระหว่างวิ่ง: {d['in_run']}" if d.get("in_run") else ""))
+                + (tr(f" → while running: {d['in_run']}",
+                      f" → ระหว่างวิ่ง: {d['in_run']}") if d.get("in_run") else ""))
     out = {
         "quality1": _fuel(q), "quality2": _fuel(q), "long": _fuel(lo),
         "easy": sn.get("easy", pre or "-"), "easy+strides": sn.get("easy", pre or "-"),

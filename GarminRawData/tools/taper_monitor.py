@@ -24,6 +24,7 @@ import argparse
 import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from i18n import tr
 
 BASE_DIR  = Path(__file__).parent.parent
 TOOLS_DIR = Path(__file__).parent
@@ -154,18 +155,22 @@ def analyze_taper(days_to_race: int, bb: int | None, mileage_this_week: float,
     # ramps volume UP toward peak_km there, so no ceiling/compliance verdict
     # applies — just report where volume stands, without judging it.
     if days_to_race <= 0:
-        warnings.append("🏁 วันแข่งถึงแล้ว! Good luck!")
+        warnings.append(tr("🏁 Race day is here! Good luck!", "🏁 วันแข่งถึงแล้ว! Good luck!"))
     elif not peak_km:
-        positives.append("ℹ️  ไม่มีข้อมูล peak week — ข้าม volume check")
+        positives.append(tr("ℹ️  No peak week data — skipping the volume check",
+                            "ℹ️  ไม่มีข้อมูล peak week — ข้าม volume check"))
     elif not window.get("is_taper", True):
-        positives.append(f"ℹ️  Volume {mileage_this_week} km ({volume_pct}% ของ peak {peak_km} km) — ยังอยู่ช่วง build ไม่ใช่ taper")
+        positives.append(tr(f"ℹ️  Volume {mileage_this_week} km ({volume_pct}% of peak {peak_km} km) — still building, not tapering",
+                            f"ℹ️  Volume {mileage_this_week} km ({volume_pct}% ของ peak {peak_km} km) — ยังอยู่ช่วง build ไม่ใช่ taper"))
     elif not volume_ok:
         over_by = round(mileage_this_week - target_km, 1)
         warnings.append(
-            f"⚠️  Volume เกิน {over_by} km — เป้า ≤{target_km} km แต่วิ่งไปแล้ว {mileage_this_week} km สัปดาห์นี้"
+            tr(f"⚠️  Volume is {over_by} km over — target ≤{target_km} km but you have run {mileage_this_week} km this week",
+               f"⚠️  Volume เกิน {over_by} km — เป้า ≤{target_km} km แต่วิ่งไปแล้ว {mileage_this_week} km สัปดาห์นี้")
         )
     else:
-        positives.append(f"✅ Volume {mileage_this_week}/{target_km} km — taper compliance ดี")
+        positives.append(tr(f"✅ Volume {mileage_this_week}/{target_km} km — good taper compliance",
+                            f"✅ Volume {mileage_this_week}/{target_km} km — taper compliance ดี"))
 
     # --- BB analysis ---
     bb_race_projection = None
@@ -176,43 +181,54 @@ def analyze_taper(days_to_race: int, bb: int | None, mileage_this_week: float,
 
         if bb < 40 and days_to_race > 3:
             warnings.append(
-                f"🔴 BB {bb} ต่ำเกินไปสำหรับช่วง taper — อาจหมายถึงพักไม่เพียงพอ หรือ stress สะสม"
+                tr(f"🔴 BB {bb} is too low for a taper — maybe too little rest or built-up stress",
+                   f"🔴 BB {bb} ต่ำเกินไปสำหรับช่วง taper — อาจหมายถึงพักไม่เพียงพอ หรือ stress สะสม")
             )
         elif bb < 60 and days_to_race <= 3:
             warnings.append(
-                f"🟡 BB {bb} — ควรถึง 70+ ก่อนแข่ง ลองนอนเพิ่ม 1-2 ชั่วโมง"
+                tr(f"🟡 BB {bb} — should reach 70+ before the race; try 1-2 hours more sleep",
+                   f"🟡 BB {bb} — ควรถึง 70+ ก่อนแข่ง ลองนอนเพิ่ม 1-2 ชั่วโมง")
             )
         elif bb >= 70:
-            positives.append(f"✅ BB {bb} — ร่างกายกำลัง charge ดี")
+            positives.append(tr(f"✅ BB {bb} — charging well", f"✅ BB {bb} — ร่างกายกำลัง charge ดี"))
         else:
-            positives.append(f"🟡 BB {bb} — ยังพอไปได้ ควรขึ้นอีกก่อนแข่ง")
+            positives.append(tr(f"🟡 BB {bb} — okay, but should rise before the race",
+                                f"🟡 BB {bb} — ยังพอไปได้ ควรขึ้นอีกก่อนแข่ง"))
 
         if bb_race_projection < BB_TARGETS["race_day_min"]:
             warnings.append(
-                f"⚠️  BB คาดการณ์วันแข่ง: {bb_race_projection} "
-                f"(เป้า ≥{BB_TARGETS['race_day_min']}) — นอนให้มากขึ้นช่วงนี้"
+                tr(f"⚠️  Projected race-day BB: {bb_race_projection} (target ≥{BB_TARGETS['race_day_min']}) — sleep more now",
+                   f"⚠️  BB คาดการณ์วันแข่ง: {bb_race_projection} "
+                f"(เป้า ≥{BB_TARGETS['race_day_min']}) — นอนให้มากขึ้นช่วงนี้")
             )
         else:
             positives.append(
-                f"✅ BB คาดการณ์วันแข่ง: {bb_race_projection} — อยู่ในเกณฑ์ดี"
+                tr(f"✅ Projected race-day BB: {bb_race_projection} — good",
+                   f"✅ BB คาดการณ์วันแข่ง: {bb_race_projection} — อยู่ในเกณฑ์ดี")
             )
     else:
-        warnings.append("⚠️  ไม่พบข้อมูล Body Battery — รัน daily_brief.py หรือดูจากนาฬิกาโดยตรง")
+        warnings.append(tr("⚠️  No Body Battery data — run daily_brief.py or check your watch",
+                           "⚠️  ไม่พบข้อมูล Body Battery — รัน daily_brief.py หรือดูจากนาฬิกาโดยตรง"))
 
     # --- Taper-specific rules ---
     # Research taper (Bosquet 2007): keep intensity, cut volume. Quality is
     # dropped only inside the profile's no_quality window.
     if 0 < days_to_race <= prof["no_quality"]:
-        positives.append("ℹ️  ช่วงท้าย taper — Easy + strides สั้นๆ เท่านั้น ไม่มี Quality")
+        positives.append(tr("ℹ️  Late taper — Easy + short strides only, no Quality",
+                            "ℹ️  ช่วงท้าย taper — Easy + strides สั้นๆ เท่านั้น ไม่มี Quality"))
     elif window.get("is_taper"):
-        positives.append("ℹ️  Taper: คง Quality สั้นๆ (ความหนักเท่าเดิม) แต่ลดปริมาณ — ไม่เพิ่ม volume")
+        positives.append(tr("ℹ️  Taper: keep short Quality (same intensity) but less of it — do not add volume",
+                            "ℹ️  Taper: คง Quality สั้นๆ (ความหนักเท่าเดิม) แต่ลดปริมาณ — ไม่เพิ่ม volume"))
 
     if days_to_race == 1:
-        positives.append("💡 พรุ่งนี้แข่ง: Shakeout 3km เบาๆ + Drills — ไม่ต้องวอร์มนาน")
-        positives.append(f"💡 กินคาร์บวันนี้ให้เพียงพอ: {DAY_NUTRITION['carb_load']}")
+        positives.append(tr("💡 Race tomorrow: easy 3km shakeout + drills — no long warm-up",
+                            "💡 พรุ่งนี้แข่ง: Shakeout 3km เบาๆ + Drills — ไม่ต้องวอร์มนาน"))
+        positives.append(tr(f"💡 Eat enough carbs today: {DAY_NUTRITION['carb_load']}",
+                            f"💡 กินคาร์บวันนี้ให้เพียงพอ: {DAY_NUTRITION['carb_load']}"))
 
     if days_to_race == 2:
-        positives.append("💡 พรุ่งนี้: Easy 4km + 4×Strides — ตื่นขา ไม่สร้าง fatigue")
+        positives.append(tr("💡 Tomorrow: Easy 4km + 4×Strides — wakes the legs without fatigue",
+                            "💡 พรุ่งนี้: Easy 4km + 4×Strides — ตื่นขา ไม่สร้าง fatigue"))
 
     # --- Overall status ---
     if len(warnings) == 0:
@@ -246,22 +262,26 @@ def analyze_taper(days_to_race: int, bb: int | None, mileage_this_week: float,
 def print_report(r: dict):
     print(f"\n{'='*57}")
     print(f"⏱️  TAPER MONITOR — {r['race_name']}")
-    print(f"   Race: {r['race_date']}  |  T-{r['days_to_race']} วัน")
+    print(tr(f"   Race: {r['race_date']}  |  T-{r['days_to_race']} days",
+             f"   Race: {r['race_date']}  |  T-{r['days_to_race']} วัน"))
     print(f"   Window: {r['taper_window']}")
     print(f"{'='*57}")
 
-    print(f"\n📊 สถานะ: {r['status']}")
+    print(tr(f"\n📊 Status: {r['status']}", f"\n📊 สถานะ: {r['status']}"))
 
     print(f"\n📏 Volume:")
     print(f"   Peak Week Ref : {r['peak_km']} km")
-    print(f"   Target (สัปดาห์นี้): ≤ {r['target_km_this_week']} km")
-    print(f"   Actual (สัปดาห์นี้): {r['actual_km_this_week']} km  ({r['volume_pct_of_peak']}% of peak)")
+    print(tr(f"   Target (this week): ≤ {r['target_km_this_week']} km",
+             f"   Target (สัปดาห์นี้): ≤ {r['target_km_this_week']} km"))
+    print(tr(f"   Actual (this week): {r['actual_km_this_week']} km  ({r['volume_pct_of_peak']}% of peak)",
+             f"   Actual (สัปดาห์นี้): {r['actual_km_this_week']} km  ({r['volume_pct_of_peak']}% of peak)"))
 
     if r['bb_today'] is not None:
         print(f"\n🔋 Body Battery:")
-        print(f"   วันนี้    : {r['bb_today']}")
+        print(tr(f"   Today     : {r['bb_today']}", f"   วันนี้    : {r['bb_today']}"))
         if r['bb_race_projection']:
-            print(f"   คาดวันแข่ง: {r['bb_race_projection']}  (เป้า ≥{BB_TARGETS['race_day_min']})")
+            print(tr(f"   Race day  : {r['bb_race_projection']}  (target ≥{BB_TARGETS['race_day_min']})",
+                     f"   คาดวันแข่ง: {r['bb_race_projection']}  (เป้า ≥{BB_TARGETS['race_day_min']})"))
 
     if r['positives']:
         print(f"\n✨ Positives:")
@@ -283,15 +303,17 @@ def main():
     parser = argparse.ArgumentParser(description="Taper Monitor — Race Week Compliance Check")
     parser.add_argument("--race",     choices=list(RACE_REGISTRY.keys()),
                         help="Race target (default: nearest upcoming)")
-    parser.add_argument("--bb",       type=int, help="Override Body Battery วันนี้")
-    parser.add_argument("--mileage",  type=float, help="Override mileage สัปดาห์นี้ (km)")
+    parser.add_argument("--bb",       type=int, help=tr("override today's Body Battery",
+                                                        "Override Body Battery วันนี้"))
+    parser.add_argument("--mileage",  type=float, help=tr("override this week's mileage (km)",
+                                                          "Override mileage สัปดาห์นี้ (km)"))
     parser.add_argument("--peak-km",  type=float, help="Override peak week km (default: auto-detect)")
     parser.add_argument("--json",     action="store_true", help="Output raw JSON")
     args = parser.parse_args()
 
     race_name, race_date, prof = _get_nearest_race(args.race)
     if race_date is None:
-        print("❌ ไม่พบ upcoming race ใน RACE_REGISTRY")
+        print(tr("❌ No upcoming race in RACE_REGISTRY", "❌ ไม่พบ upcoming race ใน RACE_REGISTRY"))
         sys.exit(1)
 
     today          = date.today()

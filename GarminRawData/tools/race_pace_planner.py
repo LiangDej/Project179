@@ -28,6 +28,7 @@ import math
 import argparse
 from datetime import date
 from pathlib import Path
+from i18n import tr
 
 BASE_DIR  = Path(__file__).parent.parent
 TOOLS_DIR = Path(__file__).parent
@@ -296,7 +297,8 @@ def plan_race(race_key: str, goal_min: float | None, vdot_override: float | None
             "finish": f"km {race['distance_km']*0.75:.0f}–{race['distance_km']:.1f}: Negative split — push if HR < {hr['push_below']}",
         },
         "hr_strategy": {
-            "rule":   f"จ้อง HR ไม่ใช่ pace — ถ้า HR แตะ {hr['early_cap']} ก่อน km {race['distance_km']*0.75:.0f} ให้ถอย pace 5–8 sec/km",
+            "rule":   tr(f"Watch HR, not pace — if HR reaches {hr['early_cap']} before km {race['distance_km']*0.75:.0f}, slow down 5–8 sec/km",
+                         f"จ้อง HR ไม่ใช่ pace — ถ้า HR แตะ {hr['early_cap']} ก่อน km {race['distance_km']*0.75:.0f} ให้ถอย pace 5–8 sec/km"),
             "target": f"Avg HR: {hr['lo']}–{hr['hi']} bpm ({hr['zone']})",
         },
     }
@@ -319,17 +321,22 @@ def print_plan(p: dict):
     print(f"🏁 RACE PACE PLAN — {p['race_name']}")
     print(f"   Date: {p['race_date']}  |  VDOT: {p['vdot']}")
     print(f"   Goal: {p['goal_time']}  |  Target: {p['target_pace_avg']}")
-    print(f"   Projected finish: {p['projected_finish']}  (ผลรวมของ segment ด้านล่าง)")
+    print(tr(f"   Projected finish: {p['projected_finish']}  (sum of the segments below)",
+             f"   Projected finish: {p['projected_finish']}  (ผลรวมของ segment ด้านล่าง)"))
     if p["endurance_factor"] > 1:
-        print(f"   VDOT ล้วน {_fmt_time(p['lab_min'] * 60)} × endurance factor {p['endurance_factor']:g} "
-              f"= ฟอร์มจริงวันนี้ {_fmt_time(p['personal_min'] * 60)}")
+        print(tr(f"   VDOT alone {_fmt_time(p['lab_min'] * 60)} × endurance factor {p['endurance_factor']:g} = real form today {_fmt_time(p['personal_min'] * 60)}",
+                 f"   VDOT ล้วน {_fmt_time(p['lab_min'] * 60)} × endurance factor {p['endurance_factor']:g} "
+              f"= ฟอร์มจริงวันนี้ {_fmt_time(p['personal_min'] * 60)}"))
         if p["basis"] == "personal":
-            print("   ℹ️  แผนนี้ใช้ฟอร์มจริงวันนี้ — ดูแผนตามเป้า: --goal <นาที>")
+            print(tr("   ℹ️  This plan uses your real form today — for a goal-time plan: --goal <minutes>",
+                     "   ℹ️  แผนนี้ใช้ฟอร์มจริงวันนี้ — ดูแผนตามเป้า: --goal <นาที>"))
         elif p["goal_min"] < p["personal_min"] - 1:
-            print(f"   ⚠️  เป้านี้เร็วกว่าฟอร์มจริงวันนี้ {_fmt_time((p['personal_min'] - p['goal_min']) * 60)} นาที "
-                  "— ใช้ได้เมื่อผ่าน checkpoint แล้วเท่านั้น")
+            print(tr(f"   ⚠️  This goal is {_fmt_time((p['personal_min'] - p['goal_min']) * 60)} min faster than your real form today — use it only after passing the checkpoint",
+                     f"   ⚠️  เป้านี้เร็วกว่าฟอร์มจริงวันนี้ {_fmt_time((p['personal_min'] - p['goal_min']) * 60)} นาที "
+                  "— ใช้ได้เมื่อผ่าน checkpoint แล้วเท่านั้น"))
     if p["race_goals"]:
-        print("   เป้าใน races.json: " + " | ".join(f"{k} {_fmt_time(v * 60)}" for k, v in p["race_goals"].items()))
+        print(tr("   Goals in races.json: ",
+                 "   เป้าใน races.json: ") + " | ".join(f"{k} {_fmt_time(v * 60)}" for k, v in p["race_goals"].items()))
     if p.get('heat_adj_finish'):
         print(f"   🌡️  Heat-adjusted ({p['heat_temp_c']}°C, +{p['heat_pct']:.0f}%): {p['heat_adj_finish']}  ← realistic")
     if p['has_elevation']:

@@ -12,6 +12,7 @@ Usage:
 import sys
 from pathlib import Path
 from datetime import date, timedelta
+from i18n import tr
 
 # --- Paths ---
 BASE_DIR  = Path(__file__).parent.parent
@@ -44,7 +45,7 @@ def format_pace(sec_km):
 def get_race_countdown():
     today = date.today()
     return [
-        f"   {r['name']}: {(r['date'] - today).days} วัน"
+        tr(f"   {r['name']}: {(r['date'] - today).days} days", f"   {r['name']}: {(r['date'] - today).days} วัน")
         for r in RACE_DATES if (r["date"] - today).days >= 0
     ]
 
@@ -64,10 +65,12 @@ def main():
     parser.add_argument("--pain", choices=PAIN_ORDER, default=None,
                         help="Overrides coach_gate.pain_now() for this run only")
     parser.add_argument("--offline", action="store_true",
-                        help="ใช้ health cache เท่านั้น ไม่ต่อ Garmin (ใช้เมื่อ API ไม่พร้อม)")
+                        help=tr("use saved health data only, no Garmin connection (for when the API is down)",
+                                "ใช้ health cache เท่านั้น ไม่ต่อ Garmin (ใช้เมื่อ API ไม่พร้อม)"))
     parser.add_argument("--fresh", action="store_true",
-                        help="บังคับดึง health data สดจาก Garmin (bypass cache 2h TTL) — "
-                             "ใช้ตอนเพิ่งตื่น/เพิ่ง sync นาฬิกา ให้ได้ HRV/BB/Sleep ล่าสุด")
+                        help=tr("force fresh health data from Garmin (bypass the 2h cache) — use right after waking up or syncing the watch to get the latest HRV/BB/sleep",
+                                "บังคับดึง health data สดจาก Garmin (bypass cache 2h TTL) — "
+                             "ใช้ตอนเพิ่งตื่น/เพิ่ง sync นาฬิกา ให้ได้ HRV/BB/Sleep ล่าสุด"))
     args = parser.parse_args()
 
     today     = date.today()
@@ -114,9 +117,10 @@ def main():
             client = get_client()
             health = get_health_cached(client, today_str, force_refresh=args.fresh)
             if args.fresh:
-                print("   🔄 FRESH — ดึงข้อมูลสด (bypass cache)")
+                print(tr("   🔄 FRESH — fetching live data (bypass cache)",
+                         "   🔄 FRESH — ดึงข้อมูลสด (bypass cache)"))
     except Exception as e:
-        print(f"⚠️  ดึงข้อมูลไม่ได้: {e}")
+        print(tr(f"⚠️  Could not fetch data: {e}", f"⚠️  ดึงข้อมูลไม่ได้: {e}"))
         health = {"body_battery": None, "hrv_status": "Unknown",
                   "resting_hr": None, "_source": "unavailable"}
 
@@ -144,25 +148,30 @@ def main():
         if ACTS_FILE.exists():
             _sync_age_days = (date.today() - date.fromtimestamp(ACTS_FILE.stat().st_mtime)).days
             if _sync_age_days >= 1:
-                print(f"\n⚠️  DATA_STATUS: กิจกรรมล่าสุด sync มา {_sync_age_days} วันก่อน — "
-                      f"รัน fetch_incremental.py ก่อนเชื่อ CTL/ATL/weekly volume ด้านล่าง")
+                print(tr(f"\n⚠️  DATA_STATUS: the last activity synced is {_sync_age_days} days old — run fetch_incremental.py before trusting CTL/ATL/weekly volume below",
+                         f"\n⚠️  DATA_STATUS: กิจกรรมล่าสุด sync มา {_sync_age_days} วันก่อน — "
+                      f"รัน fetch_incremental.py ก่อนเชื่อ CTL/ATL/weekly volume ด้านล่าง"))
     except Exception:
         pass
 
     src_tag = f" [{src}]" if src != "live" else ""
     print(f"\n📊 BODY STATUS{src_tag}")
     bb_now = health.get("body_battery")
-    bb_now_tag = f"  (ตอนนี้ {bb_now})" if bb_now is not None and bb_now != bb else ""
-    print(f"   🔋 Body Battery : {bb if bb is not None else 'N/A'} (peak เช้า){bb_now_tag}  {_icon(bb,75,50)}")
+    bb_now_tag = tr(f"  (now {bb_now})", f"  (ตอนนี้ {bb_now})") if bb_now is not None and bb_now != bb else ""
+    print(tr(f"   🔋 Body Battery : {bb if bb is not None else 'N/A'} (morning peak){bb_now_tag}  {_icon(bb,75,50)}",
+             f"   🔋 Body Battery : {bb if bb is not None else 'N/A'} (peak เช้า){bb_now_tag}  {_icon(bb,75,50)}"))
     # v1.7.2: last night's HRV decides today; Garmin's status is the 7-day trend.
     _hl, _ns = health.get("hrv_last_night"), night_hrv_state(health)
     if _ns is not None:
         _hicon = {"BALANCED": "🟢", "LOW": "🔴", "HIGH": "🟡"}[_ns]
-        print(f"   💓 HRV เมื่อคืน : {_hl} ms  (ช่วงปกติ {health.get('hrv_balanced_low')}–"
-              f"{health.get('hrv_balanced_high')})  {_hicon}  ← ใช้ตัดสินวันนี้")
-        print(f"      HRV 7 วัน  : {health.get('hrv_weekly_avg')} ms → {hrv_status}  (แนวโน้ม — ช้ากว่าร่างกายหลายวัน)")
+        print(tr(f"   💓 HRV last night: {_hl} ms  (normal range {health.get('hrv_balanced_low')}–{health.get('hrv_balanced_high')})  {_hicon}  ← decides today",
+                 f"   💓 HRV เมื่อคืน : {_hl} ms  (ช่วงปกติ {health.get('hrv_balanced_low')}–"
+              f"{health.get('hrv_balanced_high')})  {_hicon}  ← ใช้ตัดสินวันนี้"))
+        print(tr(f"      HRV 7 days : {health.get('hrv_weekly_avg')} ms → {hrv_status}  (trend — lags the body by days)",
+                 f"      HRV 7 วัน  : {health.get('hrv_weekly_avg')} ms → {hrv_status}  (แนวโน้ม — ช้ากว่าร่างกายหลายวัน)"))
     else:
-        print(f"   💓 HRV          : {hrv_status}  (7-day status — ไม่มีค่าเมื่อคืน)")
+        print(tr(f"   💓 HRV          : {hrv_status}  (7-day status — no value for last night)",
+                 f"   💓 HRV          : {hrv_status}  (7-day status — ไม่มีค่าเมื่อคืน)"))
     # Readiness RHR baseline = 28-day median (hrv_trend.rhr_baseline), not
     # athlete.json rhr (Karvonen input ~yearly minimum). Fallback when <7 nights.
     _rb = rhr_baseline(today=today) or ATHLETE.get("rhr")
@@ -174,7 +183,7 @@ def main():
         stress_icon = "🟢" if stress_avg < 25 else ("🟡" if stress_avg < 50 else "🔴")
         print(f"   🧠 Stress Avg   : {stress_avg}  {stress_icon}")
     if src == "unavailable":
-        print("   ⚠️  ไม่มีข้อมูล — ประเมินจากความรู้สึกตัวเอง")
+        print(tr("   ⚠️  No data — go by how you feel", "   ⚠️  ไม่มีข้อมูล — ประเมินจากความรู้สึกตัวเอง"))
 
     # --- Sleep Quality Breakdown (Plan A Tier 1) ---
     sleep_deep  = health.get("sleep_deep_min")
@@ -249,13 +258,14 @@ def main():
             print(f"   TSB (Form)     : {_tsb:+.1f}  {_lbl}")
             if _tsb_race is not None:
                 _race_icon = "✅" if _tsb_race >= 0 else "🟡"
-                print(f"   คาด TSB แข่ง   : {_tsb_race:+.1f}  {_race_icon}  (ถ้าพักทุกวันจนถึงวันแข่ง — ค่าบน)")
+                print(tr(f"   Race-day TSB   : {_tsb_race:+.1f}  {_race_icon}  (if you rested every day until the race — upper bound)",
+                         f"   คาด TSB แข่ง   : {_tsb_race:+.1f}  {_race_icon}  (ถ้าพักทุกวันจนถึงวันแข่ง — ค่าบน)"))
     except Exception:
-        print("   ⚠️  ไม่สามารถคำนวณ PMC ได้")
+        print(tr("   ⚠️  Could not calculate PMC", "   ⚠️  ไม่สามารถคำนวณ PMC ได้"))
 
     # --- Weekly Volume (Mon–today vs plan target) ---
     print(f"\n{SEP}")
-    print("📊 WEEKLY VOLUME (จันทร์–วันนี้)")
+    print(tr("📊 WEEKLY VOLUME (Monday–today)", "📊 WEEKLY VOLUME (จันทร์–วันนี้)"))
     try:
         from activity_loader import load_activities_merged
         _km_target   = _wi["km_target"]
@@ -274,12 +284,14 @@ def main():
 
         _deload_tag = " 🔄 deload" if _is_deload else ""
         print(f"   Week {_week_num}/{_total_weeks} — Phase: {_phase.replace('_',' ').title()}{_deload_tag}")
-        print(f"   Done so far : {_done_km} km  ({_pct}% ของเป้า)")
+        print(tr(f"   Done so far : {_done_km} km  ({_pct}% of target)",
+                 f"   Done so far : {_done_km} km  ({_pct}% ของเป้า)"))
         print(f"   Target      : {_km_target} km")
         if _wi.get("load_capped"):
             print(f"   🛡️  {_wi['load_capped']}")
         if _week["acwr"]:
-            _wl = {"ok": "🟢", "high": "🟡 เกินเพดาน", "danger": "🔴 เกินเขตอันตราย"}[_week["level"]]
+            _wl = {"ok": "🟢", "high": tr("🟡 above the cap", "🟡 เกินเพดาน"), "danger": tr("🔴 in the danger zone",
+                                                                  "🔴 เกินเขตอันตราย")}[_week["level"]]
             print(f"   ACWR (km)   : {_week['acwr']}  {_wl}")
         # v1.8.6: cardio cross-training (elliptical/bike/swim) is in PMC/ACWR
         # but was invisible here — a 45-min elliptical week read "ขาด 3.9 km".
@@ -290,19 +302,24 @@ def main():
             if _ct:
                 _ct_min = round(sum((a.get("duration") or 0) for a in _ct) / 60)
                 _kinds = ", ".join(sorted({_ct_type(a) for a in _ct}))
-                print(f"   Cross-train : {_ct_min} นาที ({_kinds}) — ไม่นับเป็น km แต่นับใน CTL/ACWR แล้ว")
+                print(tr(f"   Cross-train : {_ct_min} min ({_kinds}) — not counted as km, but already in CTL/ACWR",
+                         f"   Cross-train : {_ct_min} นาที ({_kinds}) — ไม่นับเป็น km แต่นับใน CTL/ACWR แล้ว"))
         except Exception:
             pass
         if _week["level"] != "ok":
-            print("   สรุปสัปดาห์ : 🛑 เกินเพดานแล้ว — ไม่ต้องเก็บระยะเพิ่ม")
+            print(tr("   Week summary: 🛑 already above the cap — do not add distance",
+                     "   สรุปสัปดาห์ : 🛑 เกินเพดานแล้ว — ไม่ต้องเก็บระยะเพิ่ม"))
         elif _days_left > 0:
-            print(f"   Remaining   : {round(_remain,1)} km ใน {_days_left} วัน → ~{_per_day} km/day")
+            print(tr(f"   Remaining   : {round(_remain,1)} km in {_days_left} days → ~{_per_day} km/day",
+                     f"   Remaining   : {round(_remain,1)} km ใน {_days_left} วัน → ~{_per_day} km/day"))
         else:
             _delta = round(_done_km - _km_target, 1)
-            _mark  = "✅ ครบเป้า" if _delta >= 0 else f"ต่ำกว่าเป้า {abs(_delta)} km — ไม่ต้องชดเชยสัปดาห์หน้า"
-            print(f"   สรุปสัปดาห์ : {_mark}")
+            _mark  = tr("✅ target reached",
+                        "✅ ครบเป้า") if _delta >= 0 else tr(f"{abs(_delta)} km under target — do not make it up next week",
+                                                        f"ต่ำกว่าเป้า {abs(_delta)} km — ไม่ต้องชดเชยสัปดาห์หน้า")
+            print(tr(f"   Week summary: {_mark}", f"   สรุปสัปดาห์ : {_mark}"))
     except Exception as _e:
-        print(f"   ⚠️  ไม่สามารถคำนวณ weekly volume: {_e}")
+        print(tr(f"   ⚠️  Could not calculate weekly volume: {_e}", f"   ⚠️  ไม่สามารถคำนวณ weekly volume: {_e}"))
 
     # --- Injury Risk ---
     print(f"\n{SEP}")
@@ -317,9 +334,9 @@ def main():
             for r in _risks[:3]:
                 print(f"   ⚠️  {r.get('signal','')} — {r.get('detail','')}")
         else:
-            print("   ไม่มีจุดที่ต้องเฝ้าระวังเป็นพิเศษตอนนี้")
+            print(tr("   Nothing needs special attention right now", "   ไม่มีจุดที่ต้องเฝ้าระวังเป็นพิเศษตอนนี้"))
     except Exception:
-        print("   ⚠️  ไม่สามารถตรวจสอบได้")
+        print(tr("   ⚠️  Could not check", "   ⚠️  ไม่สามารถตรวจสอบได้"))
 
     # --- Training Decision + Plan (same engine as the weekly plan) ---
     _s = prescribe_day(today, _wi, bb, readiness_hrv(health), args.pain, rhr, _rb, live=True,
@@ -329,11 +346,12 @@ def main():
     print(f"🎯 TODAY'S PLAN{taper_tag}")
     _did = _done_by_day(today, today).get(today_str)
     if _did:
-        print(f"   ✅ วันนี้ทำแล้ว: {' + '.join(_did)} — ด้านล่างคือแผนก่อนวิ่ง ไม่ใช่ให้วิ่งเพิ่ม")
+        print(tr(f"   ✅ Done today: {' + '.join(_did)} — below is the plan from before the run, not extra running",
+                 f"   ✅ วันนี้ทำแล้ว: {' + '.join(_did)} — ด้านล่างคือแผนก่อนวิ่ง ไม่ใช่ให้วิ่งเพิ่ม"))
     if _s.get("reason"):
         print(f"   {_s['reason']}")
     for _o in _s.get("others", []):
-        print(f"   ↳ ร่วมด้วย: {_o}")
+        print(tr(f"   ↳ also: {_o}", f"   ↳ ร่วมด้วย: {_o}"))
     if _s.get("taper_note"):
         print(f"   {_s['taper_note']}")
     if _wi.get("phase_info"):
@@ -345,8 +363,9 @@ def main():
     if _spx.get("type") in ("easy", "E+strides", "long") and _spx.get("km"):
         from config import VDOT_PACES as _VP
         _ef, _es = _VP["E"]
-        print(f"   ⏳ ≈ {round(_spx['km'] * _ef / 60)}–{round(_spx['km'] * _es / 60)} นาที ที่ E pace "
-              f"(คุมด้วยเวลา + HR ≤ E ceiling ก็ได้)")
+        print(tr(f"   ⏳ ≈ {round(_spx['km'] * _ef / 60)}–{round(_spx['km'] * _es / 60)} min at E pace (going by time + HR ≤ E ceiling is fine too)",
+                 f"   ⏳ ≈ {round(_spx['km'] * _ef / 60)}–{round(_spx['km'] * _es / 60)} นาที ที่ E pace "
+              f"(คุมด้วยเวลา + HR ≤ E ceiling ก็ได้)"))
     if _s.get("workout"):
         print(f"   ⏱️  {_s['workout']}")
     if _s.get("note"):
@@ -359,7 +378,8 @@ def main():
     # from preferences the athlete already stated.
     _cc = ATHLETE.get("coaching_constraints") or []
     if _cc:
-        print(f"\n📌 COACHING CONSTRAINTS (athlete.json — ห้ามละเมิด)")
+        print(tr(f"\n📌 COACHING CONSTRAINTS (athlete.json — never break these)",
+                 f"\n📌 COACHING CONSTRAINTS (athlete.json — ห้ามละเมิด)"))
         for c in _cc:
             print(f"   • {c}")
 
@@ -367,15 +387,18 @@ def main():
     _is_run_today = decision != "REST" and day_type not in ("strength", "rest") and _sp
     if _is_run_today:
         if _sp.get("type") in ("T", "I", "R", "M", "combo"):
-            print(f"   💡 ลู่ไฟฟ้า: Incline 1.0% — Quality คุมด้วย pace/ความเร็วสายพาน (HR เป็นเพดานเท่านั้น)")
+            print(tr(f"   💡 Treadmill: incline 1.0% — run Quality by pace/belt speed (HR is only a ceiling)",
+                     f"   💡 ลู่ไฟฟ้า: Incline 1.0% — Quality คุมด้วย pace/ความเร็วสายพาน (HR เป็นเพดานเท่านั้น)"))
         else:
-            print(f"   💡 ลู่ไฟฟ้า: Incline 1.0% — Easy/Long คุมด้วย HR (≤ E ceiling) ไม่ใช่ GPS pace")
+            print(tr(f"   💡 Treadmill: incline 1.0% — run Easy/Long by HR (≤ E ceiling), not GPS pace",
+                     f"   💡 ลู่ไฟฟ้า: Incline 1.0% — Easy/Long คุมด้วย HR (≤ E ceiling) ไม่ใช่ GPS pace"))
         try:
             from bangkok_climate import morning_temp_c_for, ely_penalty_fraction
             _temp = morning_temp_c_for(today)
             _pen  = ely_penalty_fraction(_temp) * 100
             if _pen > 0:
-                print(f"   💡 Outdoor: เช้านี้ราว {_temp:.0f}°C — Ely heat penalty +{_pen:.1f}% ปล่อยเพซ Easy/Long ช้าลงได้ คุมด้วย HR แทน pace")
+                print(tr(f"   💡 Outdoor: about {_temp:.0f}°C on a typical Bangkok morning — Ely heat penalty +{_pen:.1f}%; let Easy/Long pace slow down and go by HR, not pace",
+                         f"   💡 Outdoor: เช้านี้ราว {_temp:.0f}°C — Ely heat penalty +{_pen:.1f}% ปล่อยเพซ Easy/Long ช้าลงได้ คุมด้วย HR แทน pace"))
         except Exception:
             pass
 
@@ -389,7 +412,7 @@ def main():
     # --- Taper Monitor ---
     if taper_days is not None:
         print(f"\n{SEP}")
-        print(f"⏱️  TAPER MONITOR (T-{taper_days} วัน)")
+        print(tr(f"⏱️  TAPER MONITOR (T-{taper_days} days)", f"⏱️  TAPER MONITOR (T-{taper_days} วัน)"))
         try:
             from taper_monitor import analyze_taper, _get_week_mileage, _get_peak_week_km
             for r in RACE_DATES:
@@ -404,9 +427,11 @@ def main():
             _, _, _prof = active_taper(today, RACE_DATES)
             _taper   = analyze_taper(taper_days, bb, _mileage, _peak, _race_name, _race_date, _prof)
             print(f"   Status : {_taper['status']}")
-            print(f"   Volume : {_taper['actual_km_this_week']}/{_taper['target_km_this_week']} km สัปดาห์นี้")
+            print(tr(f"   Volume : {_taper['actual_km_this_week']}/{_taper['target_km_this_week']} km this week",
+                     f"   Volume : {_taper['actual_km_this_week']}/{_taper['target_km_this_week']} km สัปดาห์นี้"))
             if _taper.get("bb_race_projection"):
-                print(f"   BB แข่ง: {_taper['bb_race_projection']} (เป้า ≥75)")
+                print(tr(f"   Race BB: {_taper['bb_race_projection']} (target ≥75)",
+                         f"   BB แข่ง: {_taper['bb_race_projection']} (เป้า ≥75)"))
             for w in _taper.get("warnings", []):
                 print(f"   {w}")
         except Exception as e:

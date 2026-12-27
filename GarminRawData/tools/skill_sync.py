@@ -17,6 +17,7 @@ import json
 import argparse
 from pathlib import Path
 from datetime import datetime
+from i18n import tr
 
 BASE_DIR   = Path(__file__).parent.parent
 # Personal session table lives in a GITIGNORED file, not the public skill file
@@ -30,7 +31,8 @@ _TABLE_TEMPLATE = (
 )
 
 # Table header ที่ต้องหาใน skill file
-TABLE_HEADER = "| วันที่ | ประเภท | เพซ(active) | AvgHR | MaxHR | Cadence | Power | GCT | Decoupling | Notes |"
+TABLE_HEADER = tr("| Date | Type | Pace(active) | AvgHR | MaxHR | Cadence | Power | GCT | Decoupling | Notes |",
+                  "| วันที่ | ประเภท | เพซ(active) | AvgHR | MaxHR | Cadence | Power | GCT | Decoupling | Notes |")
 TABLE_SEP    = "|---|---|---|---|---|---|---|---|---|---|"
 
 
@@ -40,7 +42,8 @@ def load_log():
     from session_logger import load_quality_log
     sessions = load_quality_log()
     if not sessions:
-        print("⚠️  ไม่มี session ที่วิเคราะห์แล้ว — รัน post_session_analyzer.py --update-log ก่อน")
+        print(tr("⚠️  No analysed sessions — run post_session_analyzer.py --update-log first",
+                 "⚠️  ไม่มี session ที่วิเคราะห์แล้ว — รัน post_session_analyzer.py --update-log ก่อน"))
         sys.exit(1)
     return {"sessions": sessions}
 
@@ -116,7 +119,7 @@ def insert_rows_into_table(skill_text, new_rows):
             break
 
     if sep_idx is None:
-        print("❌ ไม่พบตาราง Raw Session Data ใน skill file")
+        print(tr("❌ No Raw Session Data table in the skill file", "❌ ไม่พบตาราง Raw Session Data ใน skill file"))
         sys.exit(1)
 
     # Sort new rows by date descending so newest appears at top
@@ -150,7 +153,7 @@ def update_sync_timestamp(skill_text):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true",
-                        help="แสดงผลเท่านั้น ไม่เขียนไฟล์จริง")
+                        help=tr("show only, write no file", "แสดงผลเท่านั้น ไม่เขียนไฟล์จริง"))
     args = parser.parse_args()
 
     log        = load_log()
@@ -161,24 +164,26 @@ def main():
     new_entries = [s for s in sessions if s["date"] not in existing]
 
     if not new_entries:
-        print("✅ Skill file เป็นปัจจุบันแล้ว — ไม่มี session ใหม่ที่ต้องเพิ่ม")
+        print(tr("✅ The skill file is up to date — no new sessions to add",
+                 "✅ Skill file เป็นปัจจุบันแล้ว — ไม่มี session ใหม่ที่ต้องเพิ่ม"))
         return
 
     new_rows = [session_to_table_row(s) for s in new_entries]
 
-    print(f"📋 พบ {len(new_entries)} session ใหม่ที่จะเพิ่ม:")
+    print(tr(f"📋 {len(new_entries)} new sessions to add:", f"📋 พบ {len(new_entries)} session ใหม่ที่จะเพิ่ม:"))
     for row in new_rows:
         print(f"   {row}")
 
     if args.dry_run:
-        print("\n🔎 Dry-run mode — ไม่ได้เขียนไฟล์จริง")
+        print(tr("\n🔎 Dry-run mode — no file written", "\n🔎 Dry-run mode — ไม่ได้เขียนไฟล์จริง"))
         return
 
     updated = insert_rows_into_table(skill_text, new_rows)
     updated = update_sync_timestamp(updated)
     save_skill(updated)
 
-    print(f"\n✅ อัพเดต {SKILL_PATH.name} เรียบร้อย — เพิ่ม {len(new_entries)} row")
+    print(tr(f"\n✅ Updated {SKILL_PATH.name} — added {len(new_entries)} rows",
+             f"\n✅ อัพเดต {SKILL_PATH.name} เรียบร้อย — เพิ่ม {len(new_entries)} row"))
 
 
 if __name__ == "__main__":

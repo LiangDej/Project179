@@ -15,6 +15,7 @@ already fetched by post_session_analyzer.fetch_activity().
 from __future__ import annotations
 
 import math
+from i18n import tr
 
 from coach_rules import RULES
 
@@ -210,8 +211,10 @@ def hr_outside(data: dict, start_s: float, end_s: float) -> list:
 
 
 def print_strides(s: dict) -> None:
-    print(f"\n💨 STRIDES ({len(s['reps'])} ครั้ง — ไม่นับในเกรด easy)")
-    print(f"   {'#':>2} {'วินาที':>6} {'pace':>6} {'km/h':>5} {'cad':>4} {'GCT':>4} {'HR max':>6}")
+    print(tr(f"\n💨 STRIDES ({len(s['reps'])} reps — not counted in the easy grade)",
+             f"\n💨 STRIDES ({len(s['reps'])} ครั้ง — ไม่นับในเกรด easy)"))
+    print(tr(f"   {'#':>2} {'sec':>6} {'pace':>6} {'km/h':>5} {'cad':>4} {'GCT':>4} {'HR max':>6}",
+             f"   {'#':>2} {'วินาที':>6} {'pace':>6} {'km/h':>5} {'cad':>4} {'GCT':>4} {'HR max':>6}"))
     for i, r in enumerate(s["reps"], 1):
         print(f"   {i:>2} {r['sec']:>6} {r['pace']:>6} {r['kmh']:>5} {r['cad'] or '—':>4} {r['gct'] or '—':>4} {r['max_hr'] or '—':>6}")
 
@@ -223,16 +226,18 @@ def analyze_form(data: dict, belt_kmh: float | None = None) -> dict:
             "belt_kmh": belt_kmh}
 
 
-_LOCK_TH = {"suspected": "⚠️ สงสัย HR ล็อกกับ cadence — อย่าเชื่อ HR ช่วงนี้",
-            "unclear": "🟡 ไม่ชัด — ระวังการตีความ HR",
-            "not detected": "✅ ไม่พบ"}
+_LOCK_TH = {"suspected": tr("⚠️ HR may be locked to cadence — do not trust HR here",
+                            "⚠️ สงสัย HR ล็อกกับ cadence — อย่าเชื่อ HR ช่วงนี้"),
+            "unclear": tr("🟡 unclear — read HR with care", "🟡 ไม่ชัด — ระวังการตีความ HR"),
+            "not detected": tr("✅ not found", "✅ ไม่พบ")}
 
 
 def print_form(f: dict) -> None:
     rows = f["per_km"]
     if not rows:
         return
-    print("\n🦶 FORM PER KM" + (f"  (pace = belt {f['belt_kmh']} km/h — ไม่ใช่ pace นาฬิกา)"
+    print("\n🦶 FORM PER KM" + (tr(f"  (pace = belt {f['belt_kmh']} km/h — not watch pace)",
+                                  f"  (pace = belt {f['belt_kmh']} km/h — ไม่ใช่ pace นาฬิกา)")
                                 if f.get("belt_kmh") else ""))
     print(f"   {'km':>4} {'pace':>6} {'HR':>4} {'cad':>4} {'GCT':>4} {'VR':>5} {'stride':>6}")
     for r in rows:
@@ -241,11 +246,13 @@ def print_form(f: dict) -> None:
               f"{r['gct'] or '—':>4} {r['vr'] or '—':>5} {r['stride_m'] or '—':>6}")
     d = f.get("drift")
     if d:
-        print(f"   ช่วงแรก→ช่วงท้าย ({d['segments_km']} กม.): GCT {d['gct_ms']:+} ms | "
-              f"VR {d['vr_pct']:+} | cad {d['cad_spm']:+} | HR {d['hr_bpm']:+}"
+        print(tr(f"   First→last part ({d['segments_km']} km): GCT {d['gct_ms']:+} ms | VR {d['vr_pct']:+} | cad {d['cad_spm']:+} | HR {d['hr_bpm']:+}",
+                 f"   ช่วงแรก→ช่วงท้าย ({d['segments_km']} กม.): GCT {d['gct_ms']:+} ms | "
+              f"VR {d['vr_pct']:+} | cad {d['cad_spm']:+} | HR {d['hr_bpm']:+}")
               if None not in (d['gct_ms'], d['vr_pct'], d['cad_spm'], d['hr_bpm'])
               else f"   drift: {d}")
-        print(f"   → {'⚠️ ฟอร์มล้า: ' + ', '.join(d['fatigue_flags']) if d['fatigue_flags'] else '✅ ฟอร์มคงที่'}")
+        print(tr(f"   → {'⚠️ form fatigue: ' + ', '.join(d['fatigue_flags']) if d['fatigue_flags'] else '✅ form held steady'}",
+                 f"   → {'⚠️ ฟอร์มล้า: ' + ', '.join(d['fatigue_flags']) if d['fatigue_flags'] else '✅ ฟอร์มคงที่'}"))
     cl = f.get("cadence_lock")
     if cl:
         print(f"   ⌚ HR–cadence lock: {cl['locked_share']*100:.0f}% samples |HR−cad|≤{LOCK_TOL_BPM}, "

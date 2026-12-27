@@ -61,18 +61,27 @@
   "sync": {"ttl_minutes": 15, "lookback_days": 7},
   "routes": {
     "_help": "One question = one route. Steps run in order; 'when' = long | quality, matched against the tags post_session_analyzer returns (a run can be both). sync: true = reuse a sync younger than ttl, always = sync now.",
-    "brief":  {"help": "เช้าก่อนวิ่ง", "ask": ["daily brief", "วันนี้ซ้อมอะไร"], "sync": true, "steps": [{"tool": "daily_brief.py"}]},
-    "post":   {"help": "หลังวิ่งทุกแบบ", "ask": ["post run analyze", "วิ่งเสร็จแล้ว"], "sync": "always", "steps": [
+    "brief":  {"help": "Morning, before a run", "help_th": "เช้าก่อนวิ่ง",
+      "ask": ["daily brief", "what should I run today"], "ask_th": ["daily brief", "วันนี้ซ้อมอะไร"], "sync": true, "steps": [{"tool": "daily_brief.py"}]},
+    "post":   {"help": "After any run", "help_th": "หลังวิ่งทุกแบบ",
+      "ask": ["analyze my run", "I just finished a run"], "ask_th": ["post run analyze", "วิ่งเสร็จแล้ว"], "sync": "always", "steps": [
       {"tool": "post_session_analyzer.py", "args": ["--json", "--update-log"], "classify": true},
       {"tool": "energy_efficiency_scorer.py", "when": "long"},
       {"tool": "race_predictor.py", "when": "quality"},
       {"tool": "skill_sync.py", "when": "quality"}]},
-    "week":   {"help": "ตารางสัปดาห์", "ask": ["ตารางซ้อม", "สัปดาห์หน้าซ้อมอะไร"], "sync": true, "steps": [{"tool": "session_prescriber.py", "args": ["--week", "current"]}]},
-    "load":   {"help": "ระยะรวม + ACWR", "ask": ["วิ่งไปเท่าไหร่แล้ว", "ACWR"], "sync": true, "steps": [{"tool": "weekly_load_report.py"}, {"tool": "volume_history.py", "args": ["--weekly", "--weeks", "12"]}]},
-    "form":   {"help": "ฟอร์มการวิ่ง", "ask": ["ฟอร์มเป็นไง"], "sync": true, "steps": [{"tool": "form_tracker.py"}]},
-    "risk":   {"help": "ความเสี่ยงบาดเจ็บ", "ask": ["เสี่ยงเจ็บไหม"], "sync": true, "steps": [{"tool": "injury_risk_detector.py"}]},
-    "race":   {"help": "พร้อมแค่ไหนสำหรับแข่ง", "ask": ["พร้อมแข่งไหม", "sub-4 ได้ไหม"], "sync": true, "steps": [{"tool": "race_scoreboard.py"}]},
-    "season": {"help": "แผนทั้งฤดู", "ask": ["แผนจนถึงแข่ง"], "sync": false, "steps": [{"tool": "training_planner.py"}]},
-    "note":   {"help": "บันทึกเข่า/ลู่/เจล", "ask": ["เข่าวันนี้ 1/10"], "sync": false, "steps": [{"tool": "run_notes.py"}]}
+    "week":   {"help": "Week plan", "help_th": "ตารางสัปดาห์",
+      "ask": ["plan my week", "what is next week"], "ask_th": ["ตารางซ้อม", "สัปดาห์หน้าซ้อมอะไร"], "sync": true, "steps": [{"tool": "session_prescriber.py", "args": ["--week", "current"]}]},
+    "load":   {"help": "Distance + ACWR", "help_th": "ระยะรวม + ACWR",
+      "ask": ["how far have I run", "ACWR"], "ask_th": ["วิ่งไปเท่าไหร่แล้ว", "ACWR"], "sync": true, "steps": [{"tool": "weekly_load_report.py"}, {"tool": "volume_history.py", "args": ["--weekly", "--weeks", "12"]}]},
+    "form":   {"help": "Running form", "help_th": "ฟอร์มการวิ่ง",
+      "ask": ["how is my form"], "ask_th": ["ฟอร์มเป็นไง"], "sync": true, "steps": [{"tool": "form_tracker.py"}]},
+    "risk":   {"help": "Injury risk", "help_th": "ความเสี่ยงบาดเจ็บ",
+      "ask": ["am I at risk of injury"], "ask_th": ["เสี่ยงเจ็บไหม"], "sync": true, "steps": [{"tool": "injury_risk_detector.py"}]},
+    "race":   {"help": "Race readiness", "help_th": "พร้อมแค่ไหนสำหรับแข่ง",
+      "ask": ["am I ready to race", "can I run sub-4"], "ask_th": ["พร้อมแข่งไหม", "sub-4 ได้ไหม"], "sync": true, "steps": [{"tool": "race_scoreboard.py"}]},
+    "season": {"help": "Whole season plan", "help_th": "แผนทั้งฤดู",
+      "ask": ["show the plan up to the race"], "ask_th": ["แผนจนถึงแข่ง"], "sync": false, "steps": [{"tool": "training_planner.py"}]},
+    "note":   {"help": "Save knee/belt/gels", "help_th": "บันทึกเข่า/ลู่/เจล",
+      "ask": ["my knee is 1/10 today"], "ask_th": ["เข่าวันนี้ 1/10"], "sync": false, "steps": [{"tool": "run_notes.py"}]}
   }
 }

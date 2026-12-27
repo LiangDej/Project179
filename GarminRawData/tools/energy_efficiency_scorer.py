@@ -25,6 +25,7 @@ import argparse
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import median
+from i18n import tr
 
 BASE_DIR     = Path(__file__).parent.parent
 TOOLS_DIR    = Path(__file__).parent
@@ -64,7 +65,8 @@ LONG_RUN_KM = RULES["session"]["long_km"]
 
 def _nutrition(s: dict) -> str:
     gels = note_for(s.get("date", "")[:10]).get("gels")
-    return s.get("nutrition_note") or (f"เจล {gels:g}" if gels is not None else "ไม่มีบันทึก")
+    return s.get("nutrition_note") or (tr(f"gels {gels:g}",
+                                          f"เจล {gels:g}") if gels is not None else tr("not recorded", "ไม่มีบันทึก"))
 
 
 def _load_sessions(max_sessions: int) -> list[dict]:
@@ -138,8 +140,9 @@ def analyze(max_sessions: int) -> dict:
     if not sessions:
         return {
             "error": (
-                f"ไม่พบ Long Run sessions (≥{LONG_RUN_KM}km) ใน sessions_master.json\n"
-                "รัน coach.py post หลัง Long Run เพื่อให้ได้ stamina_drain_pct ด้วย"
+                tr(f"No long runs (≥{LONG_RUN_KM}km) in sessions_master.json\nRun coach.py post after a long run; that also records stamina_drain_pct",
+                   f"ไม่พบ Long Run sessions (≥{LONG_RUN_KM}km) ใน sessions_master.json\n"
+                "รัน coach.py post หลัง Long Run เพื่อให้ได้ stamina_drain_pct ด้วย")
             )
         }
 
@@ -199,8 +202,11 @@ def analyze(max_sessions: int) -> dict:
     if len(scores) >= 2 * n:
         now, before = median(scores[-n:]), median(scores[:-n])
         change = round((now / before - 1) * 100)
-        word = ("คงที่" if abs(change) < RULES["efficiency"]["min_change_pct"] else "ดีขึ้น" if change > 0 else "ลดลง")
-        trend_note = f"{word} ({before:g} → {now:g}, {change:+d}%) — median {n} ครั้งล่าสุดเทียบก่อนหน้า"
+        word = (tr("steady", "คงที่") if abs(change) < RULES["efficiency"]["min_change_pct"] else tr("better",
+                                                                                       "ดีขึ้น") if change > 0 else tr("worse",
+                                                                                                                   "ลดลง"))
+        trend_note = tr(f"{word} ({before:g} → {now:g}, {change:+d}%) — median of the last {n} vs the ones before",
+                        f"{word} ({before:g} → {now:g}, {change:+d}%) — median {n} ครั้งล่าสุดเทียบก่อนหน้า")
 
     return {
         "sessions_analyzed": len(scored),
@@ -243,7 +249,8 @@ def print_report(r: dict):
         print(f"   {s['date']:<12} {dist_s:>6} {drain:>7} {bb_str:>13} {bbdrop:>5} "
               f"{score:>7} {s['efficiency_label']:<12}")
 
-    print(f"\n💡 บันทึกเจลหลัง long run: coach.py note --gels N")
+    print(tr(f"\n💡 Record gels after a long run: coach.py note --gels N",
+             f"\n💡 บันทึกเจลหลัง long run: coach.py note --gels N"))
     print(f"{'='*60}\n")
 
 

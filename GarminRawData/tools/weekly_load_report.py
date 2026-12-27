@@ -15,6 +15,7 @@ import sys
 import logging
 from pathlib import Path
 from datetime import date, timedelta
+from i18n import tr
 
 BASE_DIR = Path(__file__).parent.parent
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
@@ -258,20 +259,24 @@ def main():
         guard = week_state(today)
         jd_step = JD_STEP_KM_PER_SESSION * max(1, cur['n_sessions'])
         if not week_complete:
-            print(f"ℹ️  สัปดาห์นี้ยังไม่จบ ({days_elapsed}/7 วัน) — ตัวเลข compliance/taper verdict รอครบสัปดาห์ก่อน")
+            print(tr(f"ℹ️  This week is not finished ({days_elapsed}/7 days) — compliance/taper verdicts wait for the full week",
+                     f"ℹ️  สัปดาห์นี้ยังไม่จบ ({days_elapsed}/7 วัน) — ตัวเลข compliance/taper verdict รอครบสัปดาห์ก่อน"))
         elif delta > jd_step:
-            print(f"⚠️  Volume เพิ่ม {delta:.1f} km > เพดาน JD {jd_step:.1f} km "
-                  f"(≈1 mile × {cur['n_sessions']} sessions) — คงระดับนี้ 3–4 สัปดาห์ก่อนเพิ่ม")
+            print(tr(f"⚠️  Volume up {delta:.1f} km > JD cap {jd_step:.1f} km (≈1 mile × {cur['n_sessions']} sessions) — hold this level 3–4 weeks before adding more",
+                     f"⚠️  Volume เพิ่ม {delta:.1f} km > เพดาน JD {jd_step:.1f} km "
+                  f"(≈1 mile × {cur['n_sessions']} sessions) — คงระดับนี้ 3–4 สัปดาห์ก่อนเพิ่ม"))
         elif guard["level"] != "ok":
             pass                                  # the ACWR line below is the verdict
         elif pct < -30:
-            print(f"✅ Taper Volume ลดลงดีมาก ({pct:.1f}%)")
+            print(tr(f"✅ Good taper volume drop ({pct:.1f}%)", f"✅ Taper Volume ลดลงดีมาก ({pct:.1f}%)"))
         else:
-            print(f"✅ Volume เพิ่มขึ้นอยู่ในเกณฑ์ JD (≤ {jd_step:.1f} km)")
+            print(tr(f"✅ Volume increase is within JD limits (≤ {jd_step:.1f} km)",
+                     f"✅ Volume เพิ่มขึ้นอยู่ในเกณฑ์ JD (≤ {jd_step:.1f} km)"))
 
         if guard["level"] != "ok":
-            print(f"{'🔴' if guard['level'] == 'danger' else '🟡'} ACWR {guard['acwr']} — {guard['done_km']} km เทียบเฉลี่ย "
-                  f"{guard['chronic_km']} km (เพดาน {guard['cap_km']} km) — สัปดาห์หน้าอย่าเพิ่ม")
+            print(tr(f"{'🔴' if guard['level'] == 'danger' else '🟡'} ACWR {guard['acwr']} — {guard['done_km']} km vs {guard['chronic_km']} km average (cap {guard['cap_km']} km) — do not increase next week",
+                     f"{'🔴' if guard['level'] == 'danger' else '🟡'} ACWR {guard['acwr']} — {guard['done_km']} km เทียบเฉลี่ย "
+                  f"{guard['chronic_km']} km (เพดาน {guard['cap_km']} km) — สัปดาห์หน้าอย่าเพิ่ม"))
 
         # JD long-run limit (≤25–30 % of the week, ≤150 min)
         if week_complete and cur['lr_dist']:
@@ -281,15 +286,18 @@ def main():
 
         # Quality check
         if cur['q_sessions'] > 2:
-            print(f"⚠️  Quality Sessions = {cur['q_sessions']} (เกิน 2 ครั้ง/สัปดาห์ — เสี่ยงบาดเจ็บ)")
+            print(tr(f"⚠️  Quality Sessions = {cur['q_sessions']} (more than 2 a week — injury risk)",
+                     f"⚠️  Quality Sessions = {cur['q_sessions']} (เกิน 2 ครั้ง/สัปดาห์ — เสี่ยงบาดเจ็บ)"))
         elif cur['q_sessions'] == 2:
-            print(f"✅ Quality Sessions = 2 (เหมาะสม แต่ห้ามจัดติดกัน 2 วัน)")
+            print(tr(f"✅ Quality Sessions = 2 (good, but never on consecutive days)",
+                     f"✅ Quality Sessions = 2 (เหมาะสม แต่ห้ามจัดติดกัน 2 วัน)"))
             
         # Long Run HR Check — Z1 Easy ceiling from config (single source)
         if cur['lr_avg_hr'] > HR_ZONE_BOUNDS["Z1_E"][1]:
-            print(f"⚠️  Long Run HR สูงเกิน E (Avg {cur['lr_avg_hr']} > {HR_ZONE_BOUNDS['Z1_E'][1]} bpm) — ลด pace ให้อยู่ใน E")
+            print(tr(f"⚠️  Long Run HR above E (Avg {cur['lr_avg_hr']} > {HR_ZONE_BOUNDS['Z1_E'][1]} bpm) — slow down to stay in E",
+                     f"⚠️  Long Run HR สูงเกิน E (Avg {cur['lr_avg_hr']} > {HR_ZONE_BOUNDS['Z1_E'][1]} bpm) — ลด pace ให้อยู่ใน E"))
         elif cur['lr_avg_hr'] > 0:
-            print(f"✅ Long Run HR อยู่ในเกณฑ์ที่ปลอดภัย")
+            print(tr(f"✅ Long Run HR is in the safe range", f"✅ Long Run HR อยู่ในเกณฑ์ที่ปลอดภัย"))
 
     print(f"{'='*75}\n")
 
