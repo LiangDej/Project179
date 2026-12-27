@@ -22,6 +22,7 @@ try:
                         PHASE_PRESCRIPTIONS, get_current_phase, render_prescription)
     from jd_rules import long_run_cap
     from coach_rules import RULES
+    from readiness import active_taper
     from volume_history import run_km_by_week, chronic_km, week_cap_km
 except ImportError:
     print("❌ config.py not found — run from GarminRawData/tools/")
@@ -61,6 +62,11 @@ STRETCH_FACTOR   = 1.13  # peak plan = historical peak + 13% realistic stretch
 DELOAD_FACTOR    = 0.80  # deload week = 80% of that week's peak
 WU_CD_KM         = 4     # warm-up + cool-down around a quality session
 EASY_MIN_KM, EASY_MAX_KM = 6, 14
+SMALL_WEEK_KM = 20    # below this, 6 km easy days would not fit: they shrink with the week …
+SMALL_WEEK_MIN_KM = 3
+EASY_MAX_SHARE = 0.18  # a 100 km week needs easy days longer than 14 km
+SECOND_QUALITY_OVER = 0.1  # hard days + long run this far over the week: the second hard day becomes easy
+DAY_SHARE_MAX = 0.5   # … and no single day may take more than half of it
 SHAKEOUT_KM = 3       # day before a race (= session_prescriber)
 OVER_TARGET_PCT = 0.05  # planned days may exceed the week target by this much …
 PRE_RACE_LONG_GUARD_DAYS = 3  # race ≤3 days after Sunday → no long that Sunday (= session_prescriber)
@@ -209,6 +215,21 @@ def _load_schedule_config() -> tuple[int, set, str | None]:
     return training_days, rest_days, strength_day
 
 
+def _preferred_long_day() -> str:
+    from config import _AJ as aj
+    day = str(aj.get("long_run_day") or "sunday").lower()
+    return day if day in _DAY_ORDER else "sunday"
+
+
+def easy_min_km(km_target: float) -> int:
+    return EASY_MIN_KM if km_target >= SMALL_WEEK_KM else max(SMALL_WEEK_MIN_KM, round(km_target / 5))
+
+
+def _days_apart(a: str, b: str) -> int:
+    d = abs(_DAY_ORDER.index(a) - _DAY_ORDER.index(b))
+    return min(d, 7 - d)          # Sunday and Monday are neighbours
+
+
 def weekly_structure(q_max: int) -> dict:
     """{weekday 0=Mon..6: day_type} from athlete.json schedule — the ONE weekly
     template (session_prescriber + daily_brief used to hardcode their own).
@@ -218,19 +239,25 @@ def weekly_structure(q_max: int) -> dict:
     excluded = rest_cfg | ({strength_day} if strength_day else set())
     active = [d for d in _DAY_ORDER if d not in excluded]
     while len(active) > training_days and len(active) > 3:
-        active.pop(len(active) // 2)  # trim a mid-week day first
+        spare = [d for d in active if d != _preferred_long_day()]
+        active.remove(active[len(active) // 2] if active[len(active) // 2] in spare else spare[len(spare) // 2])  # trim a mid-week day first
 
     schedule = {d: "rest" for d in _DAY_ORDER}
     if strength_day:
         schedule[strength_day] = "strength"
-    long_day = "sunday" if "sunday" in active else (active[-1] if active else _DAY_ORDER[-1])
+    want = _preferred_long_day()
+    long_day = want if want in active else (active[-1] if active else _DAY_ORDER[-1])
     schedule[long_day] = "long"
     remaining = [d for d in active if d != long_day]
+    # Hard days never touch (v2.4): not each other, not the long run on either side.
     quality_days = []
-    if remaining and q_max >= 1:   # recovery phase: quality_max 0 → no quality day
-        quality_days.append(remaining[0])
-    if q_max >= 2 and len(remaining) >= 3:
-        quality_days.append(remaining[len(remaining) // 2])
+    free = [d for d in remaining if _days_apart(d, long_day) > 1]
+    if free and q_max >= 1:        # recovery phase: quality_max 0 → no quality day
+        quality_days.append(free[0])
+        mid = _DAY_ORDER.index(remaining[len(remaining) // 2])
+        second = sorted((d for d in free if _days_apart(d, free[0]) > 1), key=lambda d: abs(_DAY_ORDER.index(d) - mid))
+        if q_max >= 2 and len(remaining) >= 3 and second:
+            quality_days.append(second[0])
     for i, d in enumerate(quality_days):
         schedule[d] = f"quality{i + 1}"
     other = [d for d in remaining if d not in quality_days]
@@ -343,10 +370,14 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
 
     print()
     print(f"⭐ Peak week: {peak_km} km")
-    print(tr(f"⚠️ {len(over)} weeks above the ACWR cap {RULES['load']['acwr_max']} — change km_weeks in training_plan.json",
-             f"⚠️ {len(over)} สัปดาห์เกินเพดาน ACWR {RULES['load']['acwr_max']} — ปรับ km_weeks ใน training_plan.json")
-          if over else tr(f"✅ Every week is under the ACWR cap {RULES['load']['acwr_max']}",
-                          f"✅ ทุกสัปดาห์อยู่ใต้เพดาน ACWR {RULES['load']['acwr_max']}"))
+    if not acwr:
+        print(tr("⚠️ No synced runs yet: this plan is NOT checked against what you really run",
+                 "⚠️ ยังไม่มีข้อมูลวิ่ง: แผนนี้ยังไม่ได้เทียบกับระยะที่วิ่งจริง"))
+    else:
+        print(tr(f"⚠️ {len(over)} weeks above the ACWR cap {RULES['load']['acwr_max']} — change km_weeks in training_plan.json",
+                 f"⚠️ {len(over)} สัปดาห์เกินเพดาน ACWR {RULES['load']['acwr_max']} — ปรับ km_weeks ใน training_plan.json")
+              if over else tr(f"✅ Every week is under the ACWR cap {RULES['load']['acwr_max']}",
+                              f"✅ ทุกสัปดาห์อยู่ใต้เพดาน ACWR {RULES['load']['acwr_max']}"))
     print()
 
     # Paces reference
@@ -438,7 +469,10 @@ def _acwr_capped(phase_info: dict, monday: date, km: int) -> tuple[int, str | No
             plan_now, _ = _acwr_capped(now, this_monday, _phase_week_km(now, this_monday)[0])
             weeks[this_monday] = max(weeks.get(this_monday, 0.0), plan_now)
     cap = week_cap_km(monday, weeks)
-    if cap is None or km <= cap:
+    if cap is None:
+        return km, tr("no history of 4 weeks yet: this distance is not checked against what you really run",
+                      "ข้อมูลวิ่งยังไม่ครบ 4 สัปดาห์: ระยะนี้ยังไม่ได้เทียบกับที่วิ่งจริง")
+    if km <= cap:
         return km, None
     return cap, (tr(f"distance {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: average of the last {RULES['load']['prev_weeks']} weeks {chronic_km(monday, weeks):.0f} km)",
                     f"ระยะ {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: "
@@ -501,16 +535,25 @@ def _fit_week(ws: dict, monday: date, km_target: float, long_km: float,
             if not spec:
                 return None
             if spec.get("type") in ("easy", "E+strides"):
-                return spec.get("km") or EASY_MIN_KM
+                return spec.get("km") or easy_min
             return q.get("quality_km", 0) + WU_CD_KM
         return None
+
+    easy_min = easy_min_km(km_target)
+    for i, t in ws.items():       # a small week has no room for a full quality session
+        if t.startswith("quality") and (fixed(i, t) or 0) > km_target * DAY_SHARE_MAX:
+            ws[i] = "easy"
+    second = next((i for i, t in ws.items() if t == "quality2"), None)
+    if second is not None and (presc.get("quality2") or {}).get("quality_km") \
+            and sum(fixed(i, t) or 0 for i, t in ws.items()) > km_target * (1 + SECOND_QUALITY_OVER):
+        ws[second] = "easy"   # two hard days and the long run alone are already far over the week
 
     dropped = []
     while True:
         vals = {i: fixed(i, t) for i, t in ws.items()}
         base = sum(v for v in vals.values() if v)
         n = sum(1 for v in vals.values() if v is None)
-        easy = max(EASY_MIN_KM, min(EASY_MAX_KM, round(max(0, km_target - base) / max(1, n))))
+        easy = max(easy_min, min(max(EASY_MAX_KM, round(km_target * EASY_MAX_SHARE)), round(max(0, km_target - base) / max(1, n))))
         over = base + n * easy - km_target
         can = [i for i, v in vals.items() if v is None and ws[i] == "easy"]
         # only drop when it lands closer to the target than keeping the day
@@ -588,8 +631,15 @@ def week_plan(monday: date = None, race_key: str | None = None,
         cap, why = long_run_cap(km_target, VDOT_PACES["E"], long_rule,
                                 (phase_info or {}).get("long_max_min"))
         if cap and long_plan > cap:
-            long_km = max(EASY_MIN_KM, int(cap))
+            long_km = max(easy_min_km(km_target), int(cap))
             long_capped = f"Long {long_plan}→{long_km} km ({why})"
+
+    # The daily plan caps the long run inside a race's taper; show the same here.
+    _, _, taper = active_taper(monday + timedelta(days=_DAY_ORDER.index(_preferred_long_day())))
+    if taper:
+        long_km = min(long_km, taper["long_cap"])
+    if km_target and long_km > km_target * DAY_SHARE_MAX:
+        long_km = max(SMALL_WEEK_MIN_KM, int(km_target * DAY_SHARE_MAX))
 
     ws, easy_km, dropped = _fit_week(weekly_structure(q_max), monday, km_target, long_km, presc)
 

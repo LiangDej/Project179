@@ -1,5 +1,5 @@
 """
-sleep_correlator.py — Correlate sleep score → same-morning run HR drift + performance
+sleep_correlator.py — does last night's sleep show in that day's easy run?
 Reads wellness/ + running_activities_all.json
 
 Usage:
@@ -16,6 +16,9 @@ from collections import defaultdict
 from i18n import tr
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "garmin_coach_mcp"))
+from config import HR_ZONE_BOUNDS  # noqa: E402
+from vdot_math import fmt_pace  # noqa: E402
 CACHE_DIR = Path(__file__).resolve().parent.parent / "wellness"
 
 
@@ -113,143 +116,82 @@ def load_activities() -> list:
 # ---------------------------------------------------------------------------
 # Main correlation logic
 # ---------------------------------------------------------------------------
+MIN_PAIRS = 20          # fewer nights than this cannot show a link
+EASY_TOP = HR_ZONE_BOUNDS["Z2_M"][0]
+
+
+def is_easy(a: dict) -> bool:
+    """Only easy runs are comparable: a race after a bad night is not evidence about sleep."""
+    return 100 < (a.get("averageHR") or 0) <= EASY_TOP and (a.get("distance") or 0) > 3000 and bool(a.get("duration"))
+
+
+def metres_per_beat(a: dict) -> float:
+    """Distance covered per heartbeat: takes both pace and heart rate into account."""
+    return a["distance"] / (a["duration"] / 60 * a["averageHR"])
+
+
+def link(xs: list, ys: list) -> tuple[float, bool]:
+    """(Pearson r, is it more than chance?). |r| must pass 1.96/√n, the usual 95 % limit."""
+    n = len(xs)
+    if n < 3:
+        return 0.0, False
+    xm, ym = sum(xs) / n, sum(ys) / n
+    den = math.sqrt(sum((x - xm) ** 2 for x in xs) * sum((y - ym) ** 2 for y in ys))
+    r = sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / den if den else 0.0
+    return round(r, 2), n >= MIN_PAIRS and abs(r) > 1.96 / math.sqrt(n)
+
+
 def correlate(days: int = 90, show_insight: bool = False):
-    health = load_health(days)
-    acts = load_activities()
-
-    # Build activity lookup by date
-    act_by_date: dict[str, list] = defaultdict(list)
-    for a in acts:
-        d = a.get("startTimeLocal", "")[:10]
-        if d:
-            act_by_date[d].append(a)
-
+    """Does your sleep show in the next easy run? Says "no clear link" when the data cannot tell."""
+    from activity_loader import INDOOR_RUN_TYPES, _type
+    health, by_day = load_health(days), defaultdict(list)
+    for a in load_activities():
+        if is_easy(a):
+            by_day[(a.get("startTimeLocal") or "")[:10]].append(a)
     rows = []
-    for d_str, h in sorted(health.items()):
-        sleep = h.get("sleep_score")
-        bb_high = h.get("bb_high")
-        hrv = h.get("hrv_status", "")
-        rhr = h.get("resting_hr")
-        if sleep is None:
-            continue
-
-        # Runs the morning after that sleep = same calendar date as the
-        # wellness file (sleep ending that morning)
-        next_acts = [a for a in act_by_date.get(d_str, [])
-                     if a.get("averageHR", 0) > 100 and a.get("distance", 0) > 3000]
-        if not next_acts:
-            continue
-
-        # Guard against None / missing fields
-        hr_vals   = [a["averageHR"] for a in next_acts if a.get("averageHR")]
-        dist_vals = [a["distance"]  for a in next_acts if a.get("distance")]
-        pace_vals = [
-            a["duration"] / 60 / (a["distance"] / 1000)
-            for a in next_acts
-            if a.get("duration") and a.get("distance")
-        ]
-        if not hr_vals or not dist_vals:
-            continue
-
-        avg_hr   = sum(hr_vals)   / len(hr_vals)
-        avg_dist = sum(dist_vals) / len(dist_vals) / 1000
-        avg_pace = sum(pace_vals) / len(pace_vals) if pace_vals else None
-
-        rows.append({
-            "sleep_date":  d_str,
-            "sleep_score": sleep,
-            "bb_high":     bb_high,
-            "hrv":         hrv,
-            "rhr":         rhr,
-            "run_date":    d_str,
-            "run_hr":      round(avg_hr, 1),
-            "run_dist":    round(avg_dist, 1),
-            "run_pace":    round(avg_pace, 2) if avg_pace else None,
-        })
-
+    for day, h in sorted(health.items()):       # the sleep that ended that morning
+        for a in by_day.get(day, []) if h.get("sleep_score") is not None else []:
+            rows.append({"day": day, "sleep": h["sleep_score"], "hrv": h.get("hrv_status") or "?", "hr": a["averageHR"],
+                         "pace": a["duration"] / (a["distance"] / 1000), "mpb": metres_per_beat(a),
+                         "indoor": _type(a) in INDOOR_RUN_TYPES})
+    # Watch distance on a treadmill is not comparable with GPS: keep the venue with more runs.
+    indoor = sum(r["indoor"] for r in rows) * 2 > len(rows)
+    rows = [r for r in rows if r["indoor"] == indoor]
     if not rows:
-        print(tr("Not enough data — needs wellness/ + activities on matching days",
-                 "ไม่มีข้อมูลเพียงพอ — ต้องมี wellness/ + activities ที่ match กัน"))
+        print(tr("Not enough data — needs sleep and easy runs on the same days",
+                 "ข้อมูลไม่พอ — ต้องมีข้อมูลนอนและวิ่งเบาในวันเดียวกัน"))
         return
 
-    # Bucket by sleep quality
-    poor   = [r for r in rows if r["sleep_score"] < 60]
-    ok     = [r for r in rows if 60 <= r["sleep_score"] < 80]
-    good   = [r for r in rows if r["sleep_score"] >= 80]
-
-    def avg(lst, key):
-        vals = [r[key] for r in lst if r[key] is not None]
-        return round(sum(vals) / len(vals), 1) if vals else None
-
     print("=" * 60)
-    print(f"💤 SLEEP → MORNING-RUN PERFORMANCE CORRELATOR")
-    print(f"   {len(rows)} data points | {days} day window")
+    print(tr("💤 SLEEP → NEXT EASY RUN", "💤 การนอน → วิ่งเบาวันนั้น"))
+    print(tr(f"   {len(rows)} easy {'treadmill' if indoor else 'outdoor'} runs (HR ≤ {EASY_TOP}) in {days} days. Hard runs and races are left out",
+             f"   วิ่งเบา{'บนลู่' if indoor else 'กลางแจ้ง'} {len(rows)} ครั้ง (HR ≤ {EASY_TOP}) ใน {days} วัน ไม่นับวันหนักและวันแข่ง"))
     print("=" * 60)
-    print()
-    print(f"{'Sleep Quality':<18} {'n':>4} {'Avg Sleep':>10} {'Run HR     ':>12} {'Avg Pace':>10}")
-    print("-" * 58)
-    for label, bucket in [("🔴 Poor (<60)", poor), ("🟡 OK (60–79)", ok), ("🟢 Good (≥80)", good)]:
-        if not bucket:
-            continue
-        n = len(bucket)
-        s = avg(bucket, "sleep_score")
-        hr = avg(bucket, "run_hr")
-        pace = avg(bucket, "run_pace")
-        pm, ps = divmod(int(pace * 60), 60) if pace else (0, 0)
-        pace_str = f"{int(pace)}:{int((pace - int(pace))*60):02d}/km" if pace else "N/A"
-        print(f"{label:<18} {n:>4} {str(s):>10} {str(hr):>12} {pace_str:>10}")
+    print(f"\n{'Sleep score':<14}{'n':>4}{'HR':>8}{'Pace':>12}{'m/beat':>9}")
+    print("-" * 47)
+    for label, lo, hi in (("< 60", 0, 60), ("60–79", 60, 80), ("≥ 80", 80, 101)):
+        g = [r for r in rows if lo <= r["sleep"] < hi]
+        if g:
+            avg = {k: sum(r[k] for r in g) / len(g) for k in ("hr", "pace", "mpb")}
+            print(f"{label:<14}{len(g):>4}{avg['hr']:>8.0f}{fmt_pace(avg['pace']):>12}{avg['mpb']:>9.3f}")
 
-    print()
-
-    # Correlation coefficient (sleep_score vs run_hr)
-    if len(rows) >= 5:
-        xs = [r["sleep_score"] for r in rows]
-        ys = [r["run_hr"] for r in rows]
-        xm, ym = sum(xs)/len(xs), sum(ys)/len(ys)
-        num = sum((x-xm)*(y-ym) for x,y in zip(xs,ys))
-        den = math.sqrt(sum((x-xm)**2 for x in xs) * sum((y-ym)**2 for y in ys))
-        r = round(num/den, 3) if den > 0 else 0
-        direction = tr("↓ lower HR after better sleep ✅", "↓ HR ต่ำลงเมื่อนอนดีขึ้น ✅") if r < -0.2 else \
-                    tr("↑ weak relationship",
-                       "↑ ความสัมพันธ์อ่อน") if abs(r) < 0.2 else tr("↑ higher HR after better sleep (?)",
-                                                                 "↑ HR สูงขึ้นเมื่อนอนดีขึ้น (?)")
-        print(f"📊 Correlation (sleep ↔ run HR next morning): r = {r}  {direction}")
-        print()
-
-    # HRV analysis
-    balanced_hr = avg([r for r in rows if r["hrv"] == "BALANCED"], "run_hr")
-    unbalanced_hr = avg([r for r in rows if r["hrv"] in ("LOW", "POOR", "UNBALANCED")], "run_hr")
-    if balanced_hr and unbalanced_hr:
-        diff = round(unbalanced_hr - balanced_hr, 1)
-        print(f"💓 HRV BALANCED → run HR    : {balanced_hr} bpm")
-        print(f"   HRV UNBALANCED → run HR  : {unbalanced_hr} bpm  (diff: +{diff} bpm)")
-        print()
-
+    r, real = link([x["sleep"] for x in rows], [x["mpb"] for x in rows])
+    print(f"\n📊 r = {r:+.2f} (n = {len(rows)})")
+    if len(rows) < MIN_PAIRS:
+        print(tr(f"   Too few runs to conclude anything (needs {MIN_PAIRS})", f"   ข้อมูลน้อยเกินจะสรุป (ต้องมี {MIN_PAIRS} ครั้ง)"))
+    elif not real:
+        print(tr("   No clear link in your data: a difference this small can be chance",
+                 "   ยังไม่เห็นความสัมพันธ์ชัดเจน: ต่างกันแค่นี้อาจเป็นเรื่องบังเอิญ"))
+    elif r > 0:
+        print(tr("   You run more efficiently after better sleep (a link, not proof of cause)",
+                 "   นอนดีแล้ววิ่งประหยัดแรงกว่า (เป็นความสัมพันธ์ ไม่ใช่ข้อพิสูจน์สาเหตุ)"))
+    else:
+        print(tr("   Better sleep goes with less efficient runs here: probably something else, such as heat or fatigue",
+                 "   นอนดีแต่วิ่งเปลืองแรงกว่า: น่าจะมาจากปัจจัยอื่น เช่น อากาศหรือความล้า"))
     if show_insight:
-        print("💡 Insight:")
-        if poor and good:
-            hr_diff = round(avg(good, "run_hr") - avg(poor, "run_hr") if avg(good, "run_hr") and avg(poor, "run_hr") else 0, 1)
-            if hr_diff < 0:
-                print(tr(f"   Good sleep (≥80) → next HR is {abs(hr_diff)} bpm lower than after bad sleep",
-                         f"   นอนดี (≥80) → HR ถัดไปต่ำกว่านอนแย่ {abs(hr_diff)} bpm"))
-                print(tr(f"   = less effort at the same pace, or faster at the same HR",
-                         f"   = ออกแรงน้อยกว่าที่ pace เดิม หรือวิ่งได้เร็วกว่าที่ HR เดิม"))
-            else:
-                print(tr(f"   Still too little data for a clear conclusion — keep collecting",
-                         f"   ข้อมูลยังน้อยเกินไปสรุปได้ชัดเจน — เก็บข้อมูลต่อไป"))
-
-    print()
-    print("📋 Recent Data Points:")
-    print(f"   {'Sleep Date':<12} {'Sleep':>6} {'BB':>5} {'HRV':<12} {'Run HR':>7} {'Pace':>10}")
-    print("   " + "-" * 56)
-    for r in sorted(rows, key=lambda x: x["sleep_date"], reverse=True)[:15]:
-        pace_str = "N/A"
-        if r["run_pace"] is not None:
-            pm = int(r["run_pace"]); ps = int((r["run_pace"] - pm) * 60)
-            pace_str = f"{pm}:{ps:02d}/km"
-        hrv_short = r["hrv"][:8] if r["hrv"] else "?"
-        print(f"   {r['sleep_date']:<12} {r['sleep_score']:>6} {str(r['bb_high'] or '?'):>5} "
-              f"{hrv_short:<12} {r['run_hr']:>7} {pace_str}")
+        print(tr("\n📋 Latest runs:", "\n📋 ครั้งล่าสุด:"))
+        for x in rows[:-16:-1]:
+            print(f"   {x['day']}  sleep {x['sleep']:>3}  {x['hrv'][:10]:<10} HR {x['hr']:.0f}  {fmt_pace(x['pace'])}  {x['mpb']:.3f}")
     print("=" * 60)
 
 

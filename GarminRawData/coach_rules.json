@@ -52,7 +52,25 @@
   },
   "session": {"_help": "Easy effort at or above long_km is a long run.", "long_km": 14},
   "efficiency": {"_help": "Trend = median of the last N long runs vs the ones before.", "recent": 3, "min_change_pct": 10},
-  "scoreboard": {"_help": "A long run / week counts for a checkpoint only inside this many days before it.", "window_days": 42},
+  "scoreboard": {"_help": "A long run / week counts for a checkpoint only inside this many days before it. From endurance_from_km up, a longest run under long_run_share of the race is flagged.", "window_days": 42, "endurance_from_km": 21, "long_run_share": 0.6},
+  "plan_builder": {
+    "_help": "Used by scripts/make_plan.py. Volume grows by 'growth' a week from what the runner does now, up to peak_ratio times that (or 'enough_km' for the distance, whichever is lower). Every 4th week of a phase is lighter. taper = share of the peak week. long_km = longest run worth doing for the distance; long_share = most of a marathon week in one run. These are coaching rules of thumb, not research constants.",
+    "growth": 1.07,
+    "peak_ratio": 1.6,
+    "km_per_run_day": 12,
+    "deload": 0.8,
+    "long_step_km": 2,
+    "long_deload": 0.75,
+    "long_share": 0.45,
+    "no_quality_below_km": 20,
+    "two_quality_from_km": 40,
+    "distances": [
+      {"up_to_km": 7,   "name": "5K",       "enough_km": 50, "long_km": 14, "taper": [0.8, 0.55]},
+      {"up_to_km": 15,  "name": "10K",      "enough_km": 60, "long_km": 18, "taper": [0.8, 0.55]},
+      {"up_to_km": 30,  "name": "half",     "enough_km": 65, "long_km": 21, "taper": [0.7, 0.45]},
+      {"up_to_km": 999, "name": "marathon", "enough_km": 80, "long_km": 32, "taper": [0.7, 0.45]}
+    ]
+  },
   "heat": {
     "_help": "Outdoor days in the last 14 needed before calling the runner acclimated (load alone can come from one hard day).",
     "sessions_good": 7,

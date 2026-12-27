@@ -3,7 +3,7 @@
 **โค้ชวิ่งสำหรับ AI agent ของคุณ อ่านข้อมูล Garmin แล้วแนะนำตามหลัก Jack Daniels' Running Formula**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.3-blue)
+![Version](https://img.shields.io/badge/version-2.4-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -11,6 +11,8 @@
 
 ถามว่า *"วันนี้ซ้อมอะไรดี"* แล้วได้คำตอบจากการนอน หัวใจ ภาระการซ้อม และแผนแข่งของคุณเอง
 ตัวเลขและการตัดสินใจมาจากโค้ดที่มีเทสต์ ส่วน AI มีหน้าที่อธิบาย
+
+![นักวิ่งคนเดียวกัน แผนเดียวกัน คนละเช้า](docs/img/two-mornings.svg)
 
 ## ลองเล่นก่อน
 
@@ -33,6 +35,8 @@ P179_LANG=th .venv/bin/python scripts/demo.py
 🎯 Long Run 10 km E 5:51–6:59/km (HR < 154)
    ✂️ ลดจาก 18 เหลือ 10 km เพราะ long run ไม่ควรเกิน 30% ของสัปดาห์
 ```
+
+ลองให้นักวิ่งคนเดิมนอนแย่ด้วย `demo.py --bad-night` แล้วดู long run กลายเป็นวันพัก
 
 ลองต่อได้ด้วย `demo.py week`, `load`, `race` และ `season`
 

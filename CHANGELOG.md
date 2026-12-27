@@ -2,6 +2,34 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), newest first. Every version has a git tag. Entries before 2.0 are partly in Thai.
 
+## [2.4] — 2026-12-27
+
+Why: the coach had only ever been used by one runner. Running it as hundreds of made-up ones, from beginner to 100 km a week, showed where it still assumed that runner.
+
+### Fixed
+- **Two hard days could land next to each other** with some choices of rest days. Hard sessions and the long run now always have a day between them.
+- **A lighter day could be longer than the plan:** a 3 km long run after a race became "easy 8 km". Strides are also off while recovering from a race.
+- **No threshold test (`lthr: null`) crashed every tool.** It now uses 90% of max HR and says that it is an estimate.
+- The threshold zone was 1–3 beats wide, or upside down, for many runners. The measured threshold now sets the zone when the two sources disagree. Zones that already fit do not change.
+- 5K and 10K race plans used half-marathon heart rates and started too slowly.
+- Weeks under 20 km added up to more than their target; weeks near 100 km to less. When two hard days and the long run already fill a week, the second hard day becomes easy.
+- A season with no synced runs was marked as safe. It now says that nothing was checked.
+- The sleep report compared race days with easy days. It now compares easy runs only, by distance per heartbeat, and says "no clear link" when the data cannot tell.
+- The morning brief showed falling fitness as `↓+0.8`. It now shows `↓-0.8`.
+- `coach.py post` without a Garmin login shows the reason instead of a traceback. Miles no longer change option names in help text.
+
+### Added
+- **`scripts/make_plan.py`**: builds the season from your race, weeks left and the distance you really run. It warns when there is too little time for the distance.
+- `"long_run_day"` in `athlete.json`, for runners who do not go long on Sunday.
+- `demo.py --bad-night`: the same made-up runner after a bad night. The long run becomes rest.
+- `simulate_runners.py`: 100 made-up runners with different bodies, weeks, races and habits, checked against safety rules.
+- `doctor.py` checks that heart rates make sense and that the plan reaches your race.
+- `coach.py race` shows your longest run and weekly average next to the predicted time, and warns close to the race when the long runs are missing.
+
+### Prevention
+- `tools/tests/skill_test_cases.md` is now a short English checklist for how an AI agent should behave with the tools.
+- CI runs the simulation. Use `--seed N` for runners the code has never seen. Predicted times and threshold pace are tested against published values.
+
 ## [2.3] — 2026-12-27
 
 Why: v2.2 answered in English, but still assumed that the runner lives in Bangkok, uses kilometres and takes the author's gels.

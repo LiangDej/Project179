@@ -1126,7 +1126,7 @@ def v181_tests():
     check("P1 season_summary: signal/detail keys + --race honoured",
           "r.get('signal'" in src_ss and "week_plan(race_key=args.race)" in src_ss)
     check("P1 sleep_correlator pairs sleep with the same-morning run",
-          "act_by_date.get(d_str, [])" in (tools / "sleep_correlator.py").read_text())
+          "by_day.get(day, [])" in (tools / "sleep_correlator.py").read_text())
     _race = next(iter(rpp.RACES.values()), None)
     if _race and _race.get("stations_km"):
         _seg = rpp._build_segments(_race, 110.0, 40, [])
@@ -1534,6 +1534,65 @@ def v23_tests():
         check(f"v2.3 demo {route} in miles has no stray metric value", r.returncode == 0 and not left, str(left[:3]) + r.stderr[-200:])
 
 
+def v24_tests():
+    """Runners unlike the author: no threshold test, 5K racers, small weeks, no history."""
+    print("\n── v2.4: EVERY KIND OF RUNNER ───────────────────────────")
+    import re, config, race_pace_planner as rpp, sleep_correlator as sc, training_planner as tp, units, vdot_math as vm
+
+    # Published values, Daniels' Running Formula tables: VDOT → 5K, marathon (min), T pace (s/km)
+    for v, five, full, t in ((30, 30.67, 289.3, 384), (40, 24.13, 229.8, 306), (50, 19.95, 190.8, 255), (60, 17.05, 163.4, 220)):
+        ok = (abs(vm.predict_race_time(v, 5000) - five) < .1 and abs(vm.predict_race_time(v, 42195) - full) < .8
+              and abs(vm.jd_paces(v)["T"][0] - t) <= 2)
+        check(f"v2.4 VDOT {v} matches the published tables", ok, str(vm.jd_paces(v)))
+
+    zp = {"M": 0.862, "I": 0.95}
+    for rhr, mhr, lthr in ((55, 190, 170), (68, 190, 172), (52, 163, 148), (50, 188, 169), (70, 175, 150)):
+        w = []
+        z = list(config._build_zones(rhr, mhr, lthr, zp, w).values())
+        check(f"v2.4 zones line up for RHR {rhr} MHR {mhr} LTHR {lthr}",
+              not w and all(hi - lo >= 3 for lo, hi in z) and z[2][1] - z[2][0] >= 6, f"{z} {w}")
+    check("v2.4 a runner whose zones already fit keeps them",
+          config._build_zones(48, 196, 183, zp)["Z3_T"] == (175, 183))
+
+    plan = {k: rpp.race_hr_plan(k) for k in (5, 10, 21.1, 42.2)}
+    check("v2.4 shorter race = higher heart rate", plan[5]["hi"] > plan[10]["hi"] > plan[21.1]["hi"] >= plan[42.2]["hi"], str(plan))
+
+    saved = tp._load_schedule_config, tp._preferred_long_day
+    try:
+        import itertools
+        bad = []
+        for off in itertools.chain.from_iterable(itertools.combinations(tp._DAY_ORDER, n) for n in range(1, 5)):
+            for day in tp._DAY_ORDER:
+                tp._load_schedule_config, tp._preferred_long_day = (lambda: (7 - len(off), set(off), None)), (lambda: day)
+                week = tp.weekly_structure(2)
+                s = [t.startswith("quality") or t == "long" for t in week.values()]
+                if any(s[i] and s[(i + 1) % 7] for i in range(7)) or (day not in off and week[tp._DAY_ORDER.index(day)] != "long"):
+                    bad.append((day, off))
+        check("v2.4 no choice of rest days and long-run day puts two hard days together", not bad, str(bad[:3]))
+    finally:
+        tp._load_schedule_config, tp._preferred_long_day = saved
+
+    xs = list(range(40))
+    check("v2.4 sleep: a real link is reported", sc.link(xs, [x * 2 + (x % 3) for x in xs])[1])
+    check("v2.4 sleep: few nights or noise is not a finding", not sc.link(xs[:10], xs[:10])[1]
+          and not sc.link(xs, [(x * 7919) % 13 for x in xs])[1])
+    check("v2.4 sleep: races and hard runs are left out",
+          not sc.is_easy({"averageHR": config.HR_ZONE_BOUNDS["Z3_T"][1], "distance": 21000, "duration": 7000}))
+    check("v2.4 miles leave command options alone", units.to_imperial("use --weekly-km 20km") == "use --weekly-km 12.4 mi",
+          units.to_imperial("use --weekly-km 20km"))
+
+    nights = [subprocess.run([sys.executable, str(ROOT / "scripts" / "demo.py"), *x], capture_output=True, text=True,
+                             encoding="utf-8", timeout=90).stdout for x in ([], ["--bad-night"])]
+    check("v2.4 same runner, same plan: a bad night turns the long run into rest",
+          "Long Run" in nights[0].split("🎯")[-1] and "REST" in nights[1].split("🎯")[-1])
+    trend = [re.search(r"([↑↓])([+-])[\d.]+ vs 7d", n) for n in nights]
+    check("v2.4 fitness trend: arrow and sign agree", all(t and (t[1] == "↑") == (t[2] == "+") for t in trend))
+
+    r = subprocess.run([sys.executable, str(ROOT / "GarminRawData" / "tests" / "simulate_runners.py"), "--n", "24"],
+                       capture_output=True, text=True, encoding="utf-8", timeout=240)
+    check("v2.4 24 made-up runners all get a safe answer", r.returncode == 0, r.stdout[-900:] + r.stderr[-300:])
+
+
 def main():
     _require_athlete_data()
     print("=" * 60)
@@ -1570,6 +1629,7 @@ def main():
     v19_tests()
     v20_tests()
     v23_tests()
+    v24_tests()
 
     passed = sum(1 for _, ok, _ in _RESULTS if ok)
     total  = len(_RESULTS)

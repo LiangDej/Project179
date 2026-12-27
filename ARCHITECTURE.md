@@ -83,7 +83,8 @@ Paces and heart-rate zones are stored nowhere. `skills/garmin_coach_mcp/config.p
 
 **Outside `tools/`:** `fetch_incremental.py` and `fetch_wellness.py` are the sync steps that `coach.py` calls.
 `fetch_partner_wellness.py` reads a second account and keeps it separate. `scripts/demo.py` runs the coach on made-up
-data, `scripts/doctor.py` checks a setup and `scripts/set_home.py` stores the weather of your city.
+data, `scripts/doctor.py` checks a setup, `scripts/set_home.py` stores the weather of your city and `scripts/make_plan.py`
+builds the season plan. `tests/simulate_runners.py` checks the coach against 100 made-up runners.
 
 ## 6. Where to make a change
 

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="Same runner, same plan, two mornings. After a good night the coach gives a 10 km long run. After a bad night it says rest.">
+<rect width="1280" height="640" rx="18" fill="#10151c"/>
+<text x="64" y="92" font-size="44" font-weight="700" fill="#f4f6f8">Same runner. Same plan. Two mornings.</text>
+<text x="64" y="134" font-size="23" fill="#9fb0c0">Project 179: a running coach for your AI agent, on your own Garmin data</text>
+<rect x="64" y="170" width="560" height="400" rx="14" fill="#18202a"/>
+<text x="96" y="216" font-size="23" font-weight="600" fill="#c9d4de">After a good night</text>
+<circle cx="104" cy="255" r="6" fill="#4cc38a"/><text x="124" y="262" font-size="21" fill="#9fb0c0">Body Battery</text><text x="592" y="262" font-size="21" fill="#f4f6f8" text-anchor="end">85</text>
+<circle cx="104" cy="293" r="6" fill="#4cc38a"/><text x="124" y="300" font-size="21" fill="#9fb0c0">HRV last night</text><text x="592" y="300" font-size="21" fill="#f4f6f8" text-anchor="end">56 ms (normal 44–60)</text>
+<circle cx="104" cy="331" r="6" fill="#4cc38a"/><text x="124" y="338" font-size="21" fill="#9fb0c0">Resting heart rate</text><text x="592" y="338" font-size="21" fill="#f4f6f8" text-anchor="end">46 (usual 44)</text>
+<circle cx="104" cy="369" r="6" fill="#4cc38a"/><text x="124" y="376" font-size="21" fill="#9fb0c0">Sleep score</text><text x="592" y="376" font-size="21" fill="#f4f6f8" text-anchor="end">84</text>
+<rect x="84" y="424" width="520" height="126" rx="10" fill="#4cc38a"/>
+<text x="104" y="468" font-size="30" font-weight="700" fill="#0b0f14">Long run, 10 km easy</text><text x="104" y="500" font-size="20" fill="#0b0f14">5:51–6:59 /km, heart rate under 154</text><text x="104" y="530" font-size="20" fill="#0b0f14">Cut from 18 km: at most 30% of the week</text>
+<rect x="656" y="170" width="560" height="400" rx="14" fill="#18202a"/>
+<text x="688" y="216" font-size="23" font-weight="600" fill="#c9d4de">After a bad night</text>
+<circle cx="696" cy="255" r="6" fill="#f2777a"/><text x="716" y="262" font-size="21" fill="#9fb0c0">Body Battery</text><text x="1184" y="262" font-size="21" fill="#f4f6f8" text-anchor="end">27</text>
+<circle cx="696" cy="293" r="6" fill="#f2777a"/><text x="716" y="300" font-size="21" fill="#9fb0c0">HRV last night</text><text x="1184" y="300" font-size="21" fill="#f4f6f8" text-anchor="end">36 ms (normal 44–60)</text>
+<circle cx="696" cy="331" r="6" fill="#f2777a"/><text x="716" y="338" font-size="21" fill="#9fb0c0">Resting heart rate</text><text x="1184" y="338" font-size="21" fill="#f4f6f8" text-anchor="end">53 (usual 44)</text>
+<circle cx="696" cy="369" r="6" fill="#f2777a"/><text x="716" y="376" font-size="21" fill="#9fb0c0">Sleep score</text><text x="1184" y="376" font-size="21" fill="#f4f6f8" text-anchor="end">41</text>
+<rect x="676" y="424" width="520" height="126" rx="10" fill="#f2777a"/>
+<text x="696" y="468" font-size="30" font-weight="700" fill="#0b0f14">Rest</text><text x="696" y="500" font-size="20" fill="#0b0f14">HRV below normal and very low Body Battery</text><text x="696" y="530" font-size="20" fill="#0b0f14">Resting heart rate 9 beats above usual</text>
+<text x="64" y="608" font-size="19" fill="#9fb0c0">Tested code makes the decision. The AI explains it. Try both without a Garmin account: demo.py and demo.py --bad-night</text></svg>

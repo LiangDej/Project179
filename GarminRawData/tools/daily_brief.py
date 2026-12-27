@@ -22,7 +22,7 @@ COACH_MCP = BASE_DIR.parent / "skills" / "garmin_coach_mcp"
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(COACH_MCP))
 
-from config import ATHLETE, DAY_NUTRITION  # noqa: E402
+from config import ATHLETE, DAY_NUTRITION, LTHR_ESTIMATED  # noqa: E402
 # ONE readiness engine + ONE day prescription (v1.8) — re-exported for callers/tests
 from readiness import (readiness_assess, readiness_decision,  # noqa: E402,F401
                        RHR_WARN_DELTA, RHR_HIGH_DELTA, active_races, active_taper)
@@ -242,7 +242,7 @@ def main():
         if _pmc:
             _, _, _ctl, _atl, _tsb = _pmc[-1]
             _ctl7     = round(_ctl - _pmc[-8][2], 1) if len(_pmc) >= 8 else 0
-            _ctl7_str = f"({'↑' if _ctl7>=0 else '↓'}{abs(_ctl7):+.1f} vs 7d)"
+            _ctl7_str = f"({'↑' if _ctl7>=0 else '↓'}{_ctl7:+.1f} vs 7d)"
             _lbl      = tsb_label(_tsb)
             # TSB race day projection
             _tsb_race = None
@@ -343,6 +343,9 @@ def main():
     decision = _s["decision"]
     print(f"\n{SEP}")
     print(f"🎯 TODAY'S PLAN{taper_tag}")
+    if LTHR_ESTIMATED:
+        print(tr(f"   ℹ️  Threshold HR {ATHLETE['lthr']} is an estimate from your max HR — a 30-min test gives your real zones",
+                 f"   ℹ️  Threshold HR {ATHLETE['lthr']} เป็นค่าประเมินจาก Max HR — วิ่งทดสอบ 30 นาทีจะได้โซนจริง"))
     _did = _done_by_day(today, today).get(today_str)
     if _did:
         print(tr(f"   ✅ Done today: {' + '.join(_did)} — below is the plan from before the run, not extra running",

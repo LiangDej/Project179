@@ -30,6 +30,15 @@ def _load_athlete_json() -> dict:
 
 
 _AJ = _load_athlete_json()
+_missing = [k for k in ("vdot", "rhr", "mhr") if not _AJ.get(k)]
+if _missing:
+    raise SystemExit(f"❌ athlete.json: fill in {', '.join(_missing)} (docs/setup.md, step 3)")
+
+# No threshold test yet: Daniels puts T at 88–92 % of max HR, so use the middle.
+LTHR_EST_PCT_MHR = 0.90
+LTHR_ESTIMATED = not _AJ.get("lthr")
+if LTHR_ESTIMATED:
+    _AJ["lthr"] = round(_AJ["mhr"] * LTHR_EST_PCT_MHR)
 
 ATHLETE = {
     "name":       _AJ.get("name", "Athlete"),
@@ -82,6 +91,8 @@ from jd_rules import (JD_E_MAX_PCT_HRMAX,            # noqa: E402
 # ---------------------------------------------------------------------------
 _ZP_DEFAULT = {"M": 0.862, "I": 0.95}
 MIN_ZONE_WIDTH_BPM = 3      # v1.8.6: a zone narrower than this is a config error
+MIN_T_WIDTH_BPM = 6         # v2.4: thinner than this = the %HRR M bound does not fit this runner …
+M_TOP_PCT_LTHR = 0.95       # … so the measured LTHR sets it (Friel: threshold zone starts at 95 % LTHR)
 ZONE_WARNINGS: list = []    # filled by _build_zones; tools may print these
 
 
@@ -97,6 +108,8 @@ def _build_zones(rhr: int, mhr: int, lthr: float, zp: dict, warn: list | None = 
     e_hi = int(round(mhr * JD_E_MAX_PCT_HRMAX))
     m_hi = rhr + int(hrr * zp.get("M", _ZP_DEFAULT["M"]))
     t_hi = int(lthr)
+    if t_hi - m_hi < MIN_T_WIDTH_BPM:
+        m_hi = max(e_hi + MIN_ZONE_WIDTH_BPM, int(round(lthr * M_TOP_PCT_LTHR)))
     i_hi = rhr + int(hrr * zp.get("I", _ZP_DEFAULT["I"]))
     lo, out = rhr, []
     for name, hi in (("Z1_E", e_hi), ("Z2_M", m_hi), ("Z3_T", t_hi), ("Z4_I", i_hi)):

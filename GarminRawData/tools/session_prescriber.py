@@ -147,7 +147,7 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
                 "workout": tr("Start by the race plan — no training", "ออกตาม race plan — ไม่มีซ้อม"),
                 "note": tr("Warm-up 10 min + 2–3 strides before the gun",
                            "Warm-up 10 นาที + strides 2–3 ครั้ง ก่อน gun"),
-                "nutrition": DAY_NUTRITION["race"], "others": []}
+                "nutrition": DAY_NUTRITION["race"], "others": [], "venue": None}
 
     t_name, t_days, tp = _active_taper(target_date)
     in_taper = t_days is not None
@@ -157,10 +157,11 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     if day_type in ("quality1", "quality2"):
         q = presc.get(day_type) or {}
         day_km = (q.get("quality_km") or 0) + WU_CD_KM if q.get("quality_km") else (q.get("spec") or {}).get("km", day_km)
+    recovering = post_race_recovery(target_date, ALL_RACES)
     ra = readiness_assess(bb, hrv, day_type, pain, t_days, rhr, rhr_baseline,
                           day_km=day_km, room_km=room_km,
                           no_quality=no_q, planning=not live,
-                          recovery=post_race_recovery(target_date, ALL_RACES))
+                          recovery=recovering)
     s = {**base, "decision": ra["decision"], "reason": ra["reason"], "others": ra["others"]}
     weekly = wi["km_target"]
     cut = 0.0
@@ -179,8 +180,7 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
                            f"พักเพื่อคุมระยะรวมให้อยู่ที่เป้า {weekly:g} km (elliptical เบาๆ ได้ถ้าอยากขยับ)")
     elif day_type == "strength":
         if ra["decision"] == "MODIFY":
-            s.update(label=tr("🟡 Mobility Only (low BB)",
-                              "🟡 Mobility Only (BB ต่ำ)"), workout=_ROUTINES["mobility"])
+            s.update(label="🟡 Mobility only", workout=_ROUTINES["mobility"])
         else:
             s.update(label="🏋️ Strength & Conditioning", workout=_ROUTINES["strength"],
                      note=(tr(f"Focus on form to prevent injury (pain_status: {pain}) — not heavy weights",
@@ -189,7 +189,8 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
                                                      "เน้น Form ที่ถูกต้อง — ไม่ใช่ Heavy Weight")))
         s["nutrition"] = DAY_NUTRITION["strength"]
     elif ra["decision"] == "MODIFY":
-        hi = min(ra["cap_km"] or easy_km, easy_km if day_type != "long" else max(easy_km, 8))
+        # A downgrade never makes the day longer than planned (v2.4: a 3 km long run became "easy 8 km").
+        hi = min(ra["cap_km"] or easy_km, easy_km if day_type != "long" else min(max(easy_km, 8), wi["long_km"]))
         km = max(MIN_EASY_KM, hi)
         src = {"quality1": "Quality", "quality2": "Quality", "long": "Long Run"}.get(day_type, "Easy")
         s.update(label=tr(f"🟡 Easy Run instead of {src}", f"🟡 Easy Run แทน {src}"), workout=_easy_text(km, e_ceil),
@@ -214,6 +215,10 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     elif day_type == "easy+strides" and pain != "none":
         s.update(label=tr("🟢 Easy Run (no strides until pain is 0)",
                           "🟢 Easy Run (งด strides จนคะแนนเจ็บ 0)"), workout=_easy_text(easy_km, e_ceil),
+                 spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
+    elif day_type == "easy+strides" and recovering:
+        s.update(label=tr("🟢 Easy Run (no strides while you recover from the race)",
+                          "🟢 Easy Run (งด strides ช่วงฟื้นหลังแข่ง)"), workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides":
         r = render_quality({"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},

@@ -51,11 +51,11 @@ Please set me up as a new athlete. Ask me the following one by one:
 
 1. Personal bests for each distance you have (5K / 10K / Half Marathon / Full Marathon) — only distances you've actually raced
 2. LTHR (Lactate Threshold HR) — if you've done a field test before (e.g. a Friel 30-min TT), give the value.
-   If not, say "none" — do not guess it or leave the example file's default value in place.
+   If not, say "none": store null. The coach then uses 90% of max HR and says that it is an estimate.
 3. Resting HR (morning, before getting out of bed) and Max HR you've actually recorded (from a hard interval or hill sprint)
    — this matters a lot: using someone else's default could prescribe HR zones beyond what your body can safely do.
-4. Body weight and age (and sex, optional) — used for nutrition and load calculations, and age as a rough MHR fallback only if you have no real MHR.
-5. How many days/week do you actually run? Which day(s) are full rest (no training at all)? Do you lift — which day?
+4. Body weight and age (and sex, optional) — used for nutrition and load calculations, and age as a rough MHR fallback (208 − 0.7 × age) only if you have no real MHR.
+5. How many days/week do you actually run? Which day(s) are full rest (no training at all)? Do you lift — which day? Which day suits your long run?
 6. Any current injury or area you need to be careful with? (Say "none" if not — do not copy any example injury text.)
 7. Main goal race (A-race): distance, event name, date, goal time
 8. Do you have a B-race (tune-up)? If so: distance, date
@@ -70,24 +70,32 @@ From the PBs provided, estimate an initial VDOT and check whether it's consisten
 (e.g. 5K implies VDOT 44 but FM implies VDOT 38 → not consistent → which distance should we trust?)
 Then recommend the first Time Trial to run (distance + target pace) to confirm VDOT before locking training zones.
 
-Once all info is collected, copy athlete.example.json → athlete.json, races.example.json → races.json and training_plan.example.json → training_plan.json, then
+Once all info is collected, copy athlete.example.json → athlete.json, races.example.json → races.json, then
 **overwrite every relevant field with my real answers — leave no default/placeholder from the example file in
-place, not even one field** (including pain_status, training_days_per_week, rest_days, strength_day, and
+place, not even one field**
+(do not write training_plan.json: a script builds it in the next step) (including pain_status, training_days_per_week, rest_days, strength_day, and
 quality_nutrition/race_day_nutrition/long_run_nutrition — write real answers or "none"/"not used" over all of them).
 Set "language" in athlete.json to "en" or "th", the language I write in.
 Set "units" to "metric" or "imperial". Store every value in metric (kg, km, seconds per km): convert mine if needed.
 Then run scripts/set_home.py "City, XX" --hour H for my city, and the test suite to verify.
 ```
 
-Your answers go into `athlete.json`, `races.json` and `training_plan.json`. Git ignores all three.
+Your answers go into `athlete.json` and `races.json`. Git ignores both.
 
-## 4. Your history
+## 4. Your history and your plan
 
 ```bash
 .venv/bin/python GarminRawData/fetch_incremental.py --lookback-days 90
 ```
 
 Fitness is a 42-day average, so with less history the first briefs will say that they are not reliable yet.
+
+```bash
+.venv/bin/python scripts/make_plan.py
+```
+
+This shows a season plan built from your race and the distance you really run. Happy with it? Run it again with `--write`.
+New to Garmin and nothing to sync yet? Add `--weekly-km 20km` (or `12mi`) with what you run now.
 
 ## 5. Check
 

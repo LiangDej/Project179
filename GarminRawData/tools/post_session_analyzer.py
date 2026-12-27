@@ -50,7 +50,10 @@ SESSION_LOG_PATH = BASE_DIR / "QualitySessionLog" / "sessions_master.json"
 def get_garmin_client():
     """The shared client (IPv4-first, MFA guard) — was a second login copy here."""
     from garmin_client import get_client
-    return get_client()
+    try:
+        return get_client()
+    except (OSError, ValueError, RuntimeError, ImportError) as e:
+        raise SystemExit(f"❌ {str(e).strip().lstrip('❌ ')}")   # the reason, without a traceback
 
 
 def fetch_activity(act_id):

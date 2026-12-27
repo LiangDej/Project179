@@ -3,11 +3,13 @@
 **A running coach for your AI agent. It reads your Garmin data and follows Jack Daniels' Running Formula.**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.3-blue)
+![Version](https://img.shields.io/badge/version-2.4-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **English** · [ภาษาไทย](README.th.md)
+
+![Same runner, same plan, two mornings: a 10 km long run after a good night, rest after a bad one](docs/img/two-mornings.svg)
 
 Ask *"What should I run today?"* and get an answer from your own sleep, heart rate, training load and race plan.
 The numbers and the decision come from tested code. The AI's job is to explain them.
@@ -35,6 +37,12 @@ You get a morning brief for a made-up runner (shortened):
 
 🎯 Long Run | 10km E 5:51–6:59/km (HR < 154)
    ✂️ Long 18→10 km (JD ≤30% of 34 km/week)
+```
+
+Now give the same runner a bad night, and watch the long run turn into rest:
+
+```bash
+.venv/bin/python scripts/demo.py --bad-night
 ```
 
 Also try `demo.py week`, `load`, `race` and `season`.
@@ -74,6 +82,8 @@ flowchart TD
 
 - **One decision path.** Pain, weekly load, recovery and taper all vote. The strictest rule wins.
 - **Settings are data.** Your fitness, races and plan live in JSON files. Paces and zones are calculated from them.
+- **Tested on runners who are not me.** Every change runs against 100 made-up runners, from 3 runs a week to 100 km, 5K to
+  marathon, sick, injured or with missing data. None may get two hard days in a row or a run on a painful day.
 - **Rules are in one file:** [`coach_rules.json`](GarminRawData/coach_rules.json).
 
 More: [ARCHITECTURE.md](ARCHITECTURE.md) · [Tool reference](docs/tools.md) · [How plans are built](GarminRawData/TRAINING_PLAN_METHODOLOGY.md)

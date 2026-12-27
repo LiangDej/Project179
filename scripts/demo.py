@@ -2,6 +2,7 @@
 """Try the coach with a made-up runner. No Garmin account, no setup.
 
     python scripts/demo.py            # morning brief
+    python scripts/demo.py --bad-night   # the same runner and plan after a bad night
     python scripts/demo.py week       # also: load, race, season
 
 Everything runs in a temporary copy with its own HOME, so your data files and
@@ -87,10 +88,28 @@ def make_wellness(folder: Path, today: date, rng: random.Random) -> None:
         }), encoding="utf-8")
 
 
+def long_run_today(path: Path, today: date) -> None:
+    """Every visitor sees the same demo, whatever day they try it."""
+    names = [(today + timedelta(days=i)).strftime("%A").lower() for i in range(7)]
+    a = json.loads(path.read_text(encoding="utf-8"))
+    a.update(long_run_day=names[0], rest_days=[names[5]], strength_day=names[1])
+    path.write_text(json.dumps(a, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def spoil_last_night(folder: Path, today: date) -> None:
+    f = folder / f"wellness_{today}.json"
+    night = json.loads(f.read_text(encoding="utf-8"))
+    night.update(body_battery=27, bb_high=27, bb_latest=27, bb_morning=27, hrv_last_night=36, resting_hr=53, sleep_score=41,
+                 sleep_deep_min=31, sleep_rem_min=42, sleep_light_min=190, sleep_awake_min=58)
+    f.write_text(json.dumps(night), encoding="utf-8")
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Run the coach on made-up data")
     p.add_argument("route", nargs="?", default="brief", choices=ROUTES)
-    route = p.parse_args().route
+    p.add_argument("--bad-night", action="store_true", help="last night's sleep, HRV and resting HR were bad")
+    a = p.parse_args()
+    route = a.route
     today, rng = date.today(), random.Random(179)
     with tempfile.TemporaryDirectory(prefix="p179-demo-") as tmp:
         work, home = Path(tmp) / "repo", Path(tmp) / "home"
@@ -102,8 +121,11 @@ def main() -> int:
         env.update(HOME=str(home), USERPROFILE=str(home), PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         subprocess.run([sys.executable, str(data / "tests" / "make_fixtures.py")], check=True, env=env,
                        stdout=subprocess.DEVNULL)
+        long_run_today(data / "athlete.json", today)
         (data / "running_activities_all.json").write_text(json.dumps(make_runs(today, rng)), encoding="utf-8")
         make_wellness(data / "wellness", today, rng)
+        if a.bad_night:
+            spoil_last_night(data / "wellness", today)
         print(f"DEMO: made-up runner, made-up data. Route: {route}", flush=True)
         cmd = [sys.executable, "coach.py", route, *(["--offline"] if route == "brief" else [])]
         # stderr holds only the "no Garmin login" notice, unless something broke

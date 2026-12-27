@@ -49,11 +49,11 @@ Please set me up as a new athlete. Ask me the following one by one:
 
 1. PB ของแต่ละระยะที่มี (5K / 10K / Half Marathon / Full Marathon) — ใส่เฉพาะระยะที่เคยแข่งจริง
 2. LTHR (Lactate Threshold HR) — ถ้าเคยทำ field test (เช่น Friel 30-min TT) มาก่อนบอกค่าได้เลย
-   ถ้าไม่เคยทำ บอกว่า "ไม่มี" — ห้ามเดาหรือปล่อยเป็นค่า default จากไฟล์ตัวอย่าง
+   ถ้าไม่เคยทำ บอกว่า "ไม่มี" แล้วเก็บเป็น null โค้ชจะใช้ 90% ของ Max HR และบอกว่าเป็นค่าประเมิน
 3. Resting HR (ตอนเช้าก่อนลุกจากเตียง) และ Max HR ที่เคยวัดได้จริง (จาก interval หนักๆ หรือ hill sprint)
    — จำเป็นมาก ถ้าใช้ default ของคนอื่นอาจสั่ง HR zone ที่เกินตัวจริงและอันตราย
 4. น้ำหนักตัว (kg) และอายุ — ใช้คำนวณ nutrition และเป็น fallback ประเมิน MHR คร่าวๆถ้าไม่มีค่าจริง
-5. ซ้อมกี่วัน/สัปดาห์? วันไหนพักเต็มวัน (ไม่ซ้อมอะไรเลย)? มีวันเวท/strength ไหม วันไหน?
+5. ซ้อมกี่วัน/สัปดาห์? วันไหนพักเต็มวัน (ไม่ซ้อมอะไรเลย)? มีวันเวท/strength ไหม วันไหน? อยากวิ่งยาววันไหน?
 6. มีอาการบาดเจ็บหรือจุดที่ต้องระวังตอนนี้ไหม? (ถ้าไม่มี บอกว่า "none" — ห้ามคัดลอกจุดเจ็บจากตัวอย่างใดๆ มาใส่)
 7. เป้าหมายแข่งหลัก (A-race): ระยะ, ชื่องาน, วันที่, เวลาเป้าหมาย
 8. มี B-race (tune-up) ไหม? ถ้ามี: ระยะ, วันที่
@@ -67,7 +67,7 @@ Please set me up as a new athlete. Ask me the following one by one:
 (เช่น 5K บอก VDOT 44 แต่ FM บอก VDOT 38 → ไม่ consistent → ควรเชื่อระยะไหน)
 จากนั้นแนะนำ TT แรกที่ควรวิ่ง (ระยะ + เป้า) เพื่อยืนยัน VDOT ก่อน lock training zones
 
-เมื่อได้ข้อมูลครบ ให้ copy athlete.example.json → athlete.json, races.example.json → races.json และ training_plan.example.json → training_plan.json
+เมื่อได้ข้อมูลครบ ให้ copy athlete.example.json → athlete.json, races.example.json → races.json (ไม่ต้องเขียน training_plan.json มีสคริปต์สร้างให้ในขั้นถัดไป)
 แล้ว **overwrite ทุก field ที่เกี่ยวข้องด้วยคำตอบจริงของฉัน — ไม่เหลือ default/placeholder จากไฟล์ตัวอย่างค้างไว้แม้แต่ field เดียว**
 (รวมถึง pain_status, training_days_per_week, rest_days, strength_day,
 quality_nutrition/race_day_nutrition/long_run_nutrition — เขียนคำตอบจริงหรือ "none"/"not used" ทับให้หมด)
@@ -76,15 +76,22 @@ quality_nutrition/race_day_nutrition/long_run_nutrition — เขียนค�
 จากนั้นรัน scripts/set_home.py "City, XX" --hour H ตามเมืองของผม แล้วรัน test suite ยืนยัน
 ```
 
-คำตอบจะอยู่ใน `athlete.json`, `races.json` และ `training_plan.json` ซึ่ง git ไม่เก็บทั้งสามไฟล์
+คำตอบจะอยู่ใน `athlete.json` และ `races.json` ซึ่ง git ไม่เก็บทั้งสองไฟล์
 
-## 4. ประวัติการวิ่ง
+## 4. ประวัติการวิ่งและแผนซ้อม
 
 ```bash
 .venv/bin/python GarminRawData/fetch_incremental.py --lookback-days 90
 ```
 
 ค่าความฟิตเป็นค่าเฉลี่ย 42 วัน ถ้าประวัติน้อยกว่านี้ สรุปช่วงแรกจะเตือนว่ายังเชื่อไม่ได้
+
+```bash
+.venv/bin/python scripts/make_plan.py
+```
+
+จะแสดงแผนทั้งฤดูที่คำนวณจากงานแข่งและระยะที่วิ่งจริง ถ้าโอเคให้รันอีกครั้งพร้อม `--write`
+ยังไม่มีข้อมูลให้ sync? เติม `--weekly-km 20km` ตามระยะที่วิ่งอยู่ตอนนี้
 
 ## 5. ตรวจสอบ
 

@@ -79,7 +79,7 @@ Pace และ HR zone ไม่ได้เก็บไว้ที่ไหน
 | **สูตรกลาง** | `vdot_math.py` · `treadmill_pace_model.py` · `climate.py` |
 | **ตัวช่วย** | `i18n.py` (ผลลัพธ์อังกฤษ/ไทย) · `units.py` (ไมล์ และ °F) · `get_python.sh` · `check_before_push.sh` |
 
-**นอก `tools/`:** `scripts/demo.py` ลองเล่นด้วยข้อมูลสมมติ, `scripts/doctor.py` ตรวจการติดตั้ง, `scripts/set_home.py` เก็บอากาศของเมืองที่ซ้อม, `fetch_incremental.py` และ `fetch_wellness.py` คือตัว sync ที่ `coach.py` เรียก, `fetch_partner_wellness.py` ดึงบัญชีที่สองแบบแยกขาดจากกัน
+**นอก `tools/`:** `scripts/demo.py` ลองเล่นด้วยข้อมูลสมมติ, `scripts/doctor.py` ตรวจการติดตั้ง, `scripts/set_home.py` เก็บอากาศของเมืองที่ซ้อม, `scripts/make_plan.py` สร้างแผนทั้งฤดู, `tests/simulate_runners.py` ทดสอบกับนักวิ่งสมมติ 100 คน, `fetch_incremental.py` และ `fetch_wellness.py` คือตัว sync ที่ `coach.py` เรียก, `fetch_partner_wellness.py` ดึงบัญชีที่สองแบบแยกขาดจากกัน
 
 ## 6. อยากแก้ตรงไหน
 

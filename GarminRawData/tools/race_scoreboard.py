@@ -78,10 +78,23 @@ def plan_vs_actual(today: date, weeks: int = 4) -> list[dict]:
     return [{"week": d.isoformat(), "plan": week_plan(d)["km_target"], "actual": round(ran.get(d, 0.0), 1)} for d in days]
 
 
+def endurance_facts(today: date, km: float, days_left: int) -> dict | None:
+    """What a VDOT time takes for granted from the half marathon up: long runs."""
+    if km < RULES["scoreboard"]["endurance_from_km"]:
+        return None
+    days = RULES["scoreboard"]["window_days"]
+    runs = runs_between(today - timedelta(days=days), today)
+    longest = max((d for _, d in runs), default=0.0)
+    need = km * RULES["scoreboard"]["long_run_share"]
+    return {"days": days, "longest_km": round(longest, 1), "week_km": round(sum(d for _, d in runs) / days * 7, 1),
+            "need_km": round(need, 1), "short": longest < need, "urgent": longest < need and days_left <= days}
+
+
 def build(key: str, today: date | None = None) -> dict:
     today, race = today or date.today(), get_race(key)
     return {"race": race["name"], "date": race["date"],
             "days_left": (date.fromisoformat(race["date"]) - today).days, "vdot": ATHLETE["vdot"],
+            "endurance": endurance_facts(today, race["dist_km"], (date.fromisoformat(race["date"]) - today).days),
             "goals": goal_rows(race), "checkpoints": checkpoint_rows(race, today),
             "weeks": plan_vs_actual(today), "load": week_state(today), "pain": pain_now(today)}
 
@@ -89,8 +102,10 @@ def build(key: str, today: date | None = None) -> dict:
 def show(b: dict) -> None:
     mark = {"pass": tr("✅ passed",
                        "✅ ผ่าน"), "missed": tr("❌ missed", "❌ ไม่ผ่าน"), "open": tr("⏳ not yet", "⏳ ยังไม่ถึง")}
-    print(tr(f"\n🏁 {b['race']} — {b['date']} ({b['days_left']} days left) | VDOT {b['vdot']}",
-             f"\n🏁 {b['race']} — {b['date']} (อีก {b['days_left']} วัน) | VDOT {b['vdot']}"))
+    when = (tr(f"{b['days_left']} days left", f"อีก {b['days_left']} วัน") if b["days_left"] >= 0 else
+            tr(f"{-b['days_left']} days ago — add your next race to races.json",
+               f"ผ่านไปแล้ว {-b['days_left']} วัน — ใส่งานถัดไปใน races.json"))
+    print(f"\n🏁 {b['race']} — {b['date']} ({when}) | VDOT {b['vdot']}")
     print(tr("\n🎯 Goals", "\n🎯 เป้า"))
     for g in b["goals"]:
         extra = (tr(f" or endurance factor ≤ {g['factor_needed']} (now {g['factor_now']})",
@@ -98,6 +113,15 @@ def show(b: dict) -> None:
                  if "factor_needed" in g and not g["met"] else "")
         print(tr(f"   {g['tier']}  {g['goal']:<8} predicted now {g['now']}  {'✅' if g['met'] else '⏳'}  needs VDOT {g['vdot_needed']}{extra}",
                  f"   {g['tier']}  {g['goal']:<8} คาดตอนนี้ {g['now']}  {'✅' if g['met'] else '⏳'}  ต้องการ VDOT {g['vdot_needed']}{extra}"))
+    e = b["endurance"]
+    if e:
+        print(tr(f"   ℹ️  The time comes from VDOT and assumes the long runs are done. Last {e['days']} days: "
+                 f"longest {e['longest_km']:g} km, average {e['week_km']:g} km/week",
+                 f"   ℹ️  เวลานี้มาจาก VDOT และถือว่าซ้อมยาวครบแล้ว {e['days']} วันล่าสุด: "
+                 f"ยาวสุด {e['longest_km']:g} km, เฉลี่ย {e['week_km']:g} km/สัปดาห์"))
+        if e["urgent"]:
+            print(tr(f"   ⚠️  Longest run is under {e['need_km']:g} km: expect to finish slower than this",
+                     f"   ⚠️  ระยะยาวสุดไม่ถึง {e['need_km']:g} km: วันจริงมีแนวโน้มช้ากว่านี้"))
     print("\n🚦 Checkpoints")
     for c in b["checkpoints"]:
         print(tr(f"   {c['date']}  {c['what']:<34} target {c['target']:g}  now {'—' if c['now'] is None else format(c['now'], 'g')}  {mark[c['status']]}",

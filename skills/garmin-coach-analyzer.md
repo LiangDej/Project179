@@ -65,7 +65,7 @@ Typed values: a bare number is metric. For others write the unit: `--belt 5.6mph
 4. No tool → tell the user. Do not write your own script.
 5. The user gives a pain score, belt speed or gels → always pass it as a flag of `post` or `coach.py note` (memory is in files, not in the chat). Treadmill run without a speed → ask.
 
-Outside the routes: race plan → `race_pace_planner`, `weather_adjuster`, `nutrition_calculator` with `--race <key>` | send workouts to Garmin → `garmin_workout_pusher.py` (preview first, `--upload` only when the user confirms; an agreed custom plan → `--plan-file`) | season summary → `season_summary.py` | the user's city → `scripts/set_home.py "City, XX"`
+Outside the routes: race plan → `race_pace_planner`, `weather_adjuster`, `nutrition_calculator` with `--race <key>` | send workouts to Garmin → `garmin_workout_pusher.py` (preview first, `--upload` only when the user confirms; an agreed custom plan → `--plan-file`) | season summary → `season_summary.py` | the user's city → `scripts/set_home.py "City, XX"` | a new season plan → `scripts/make_plan.py` (preview, `--write` only when the user agrees: it replaces the current plan)
 
 ### Pairs that are easy to mix up
 | Question | Use | Not |

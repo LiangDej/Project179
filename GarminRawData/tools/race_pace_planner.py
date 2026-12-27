@@ -74,6 +74,10 @@ RACES = _build_races()
 # Pace adjustment for elevation grade (sec/km per % grade)
 # Based on Jack Daniels / Minetti (2002) approximation
 MARATHON_MIN_KM = 30.0  # from here the endurance factor applies
+SHORT_RACE_KM   = 15.0  # 5K/10K are run above threshold, and close to even pace
+SHORT_FIVE_KM   = 7.0
+START_STEPS_S   = (8, 3, 0, -3)   # sec/km against goal pace per quarter of the race
+SHORT_STEPS_S   = (3, 1, 0, -2)
 GRADE_FACTOR    = 8.0   # +8 sec/km per +1% uphill
 DOWNHILL_FACTOR = 6.0   # -6 sec/km per -1% downhill
 
@@ -202,14 +206,7 @@ def _build_segments(race: dict, goal_min: float, vdot: float,
 
         # Conservative start strategy (made zero-mean below so the plan
         # still adds up to the goal time — v1.8.1: a flat 4:00 projected 4:01)
-        if seg_frac < 0.25:
-            conserve_adj = 8
-        elif seg_frac < 0.50:
-            conserve_adj = 3
-        elif seg_frac < 0.75:
-            conserve_adj = 0
-        else:
-            conserve_adj = -3
+        conserve_adj = _start_steps(dist_km)[min(3, int(seg_frac * 4))]
 
         target_pace = base_pace_sec + pace_adj + conserve_adj
 
@@ -292,7 +289,7 @@ def plan_race(race_key: str, goal_min: float | None, vdot_override: float | None
         "heat_adj_finish":  _fmt_time(heat_adj_min * 60) if heat_adj_min else None,
         "segments":         segments,
         "race_strategy": {
-            "start":  f"km 0–{race['distance_km']*0.25:.0f}: Conservative +8 sec/km buffer",
+            "start":  f"km 0–{race['distance_km']*0.25:.0f}: start +{_start_steps(race['distance_km'])[0]} sec/km slower",
             "build":  f"km {race['distance_km']*0.25:.0f}–{race['distance_km']*0.75:.0f}: Settle into race pace",
             "finish": f"km {race['distance_km']*0.75:.0f}–{race['distance_km']:.1f}: Negative split — push if HR < {hr['push_below']}",
         },
@@ -304,10 +301,19 @@ def plan_race(race_key: str, goal_min: float | None, vdot_override: float | None
     }
 
 
+def _start_steps(distance_km: float) -> tuple:
+    return SHORT_STEPS_S if distance_km <= SHORT_RACE_KM else START_STEPS_S
+
+
 def race_hr_plan(distance_km: float) -> dict:
-    """Race HR guide from the athlete's zones (config) — HM ≈ low/mid T zone,
-    FM ≈ upper M zone (JD: HM ≈ T-ish effort, FM = M). No literal bpm."""
+    """Race HR guide from the athlete's zones (config). LTHR is about one-hour
+    race effort, so 5K/10K sit above it, HM ≈ low/mid T zone, FM ≈ upper M zone.
+    v2.4: 5K/10K used the HM band, a heart rate too low for the distance."""
     t_lo, t_hi = HR_ZONE_BOUNDS["Z3_T"]
+    if distance_km <= SHORT_RACE_KM:
+        i_lo, i_hi = HR_ZONE_BOUNDS["Z4_I"]
+        top = i_hi if distance_km <= SHORT_FIVE_KM else (i_lo + i_hi) // 2
+        return {"lo": i_lo, "hi": top, "early_cap": top, "push_below": top, "zone": "threshold to I zone"}
     m_lo, m_hi = HR_ZONE_BOUNDS["Z2_M"]
     if distance_km >= 30:
         mid = (m_lo + m_hi) // 2
@@ -320,6 +326,10 @@ def print_plan(p: dict):
     print(f"\n{'='*60}")
     print(f"🏁 RACE PACE PLAN — {p['race_name']}")
     print(f"   Date: {p['race_date']}  |  VDOT: {p['vdot']}")
+    ago = (date.today() - date.fromisoformat(p["race_date"])).days
+    if ago > 0:
+        print(tr(f"   ⚠️  This race was {ago} days ago — add your next one to races.json",
+                 f"   ⚠️  งานนี้ผ่านไปแล้ว {ago} วัน — ใส่งานถัดไปใน races.json"))
     print(f"   Goal: {p['goal_time']}  |  Target: {p['target_pace_avg']}")
     print(tr(f"   Projected finish: {p['projected_finish']}  (sum of the segments below)",
              f"   Projected finish: {p['projected_finish']}  (ผลรวมของ segment ด้านล่าง)"))

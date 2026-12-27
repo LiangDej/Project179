@@ -11,7 +11,7 @@
   "vdot": 40,
   "_vdot_help": "Use a recent race result at vdoto2.com. Update after every race or TT — never from training pace alone.",
   "lthr": 183,
-  "_lthr_help": "Lactate Threshold Heart Rate. Run a Friel 30-min TT; avg HR of last 20 min ≈ LTHR. Must equal rhr + int(hrr * hr_zone_hrr_pct.T) for zones to be consistent.",
+  "_lthr_help": "Lactate Threshold Heart Rate. Run a Friel 30-min TT; avg HR of last 20 min ≈ LTHR. Never tested it? Use null: the coach then uses 90% of max HR and says that it is an estimate.",
   "rhr": 44,
   "_rhr_help": "Resting HR (morning, before getting up). Check Garmin app 7-day avg.",
   "mhr": 195,
@@ -27,6 +27,8 @@
     "friday"
   ],
   "_rest_days_help": "Lowercase day names with ZERO training (no run, no strength). training_planner.py marks these REST.",
+  "long_run_day": "sunday",
+  "_long_run_day_help": "Day of the long run. Hard sessions are placed at least a day away from it.",
   "strength_day": "monday",
   "_strength_day_help": "Lowercase day name for strength/conditioning (non-running, not a rest day). Omit if you don't lift.",
   "vdot_source": "race_or_tt",

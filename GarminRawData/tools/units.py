@@ -52,7 +52,7 @@ _RULES = [
     _rule(rf"{_NOT_IN_WORD}({_N}(?:{_SEP}{_N})*)\s?km/h", " mph", _to_miles),
     # "5×1 km" is a rep length, set in metres on the watch and the track: left alone
     _rule(rf"(?<![\w.:/×])(?<!× )({_N}(?:{_SEP}{_N}|/{_N}(?= ?km))*)\s?km(?!\w|/h)", " mi", _to_miles),
-    (re.compile(rf"\bkm ({_N}(?:{_SEP}{_N})?)"), lambda m: "mile " + _numbers(m.group(1), _to_miles)),
+    (re.compile(rf"(?<![-\w])km ({_N}(?:{_SEP}{_N})?)"), lambda m: "mile " + _numbers(m.group(1), _to_miles)),
     # a temperature difference has a sign or "per"; it scales but does not shift
     _rule(rf"([+±]{_N})\s?°C", "°F", lambda x: x * 1.8),
     _rule(rf"((?<![\w.])-?{_N}(?:{_SEP}{_N})?)\s?°C", "°F", lambda x: x * 1.8 + 32, 0),
@@ -104,6 +104,10 @@ def _typed(text: str, metric: tuple, imperial: tuple, convert) -> float:
 
 def speed_kmh(text: str) -> float:
     return _typed(text, ("kmh", "km/h", "kph"), ("mph",), lambda x: x * KM_PER_MILE)
+
+
+def distance_km(text: str) -> float:
+    return _typed(text, ("km",), ("mi", "miles"), lambda x: x * KM_PER_MILE)
 
 
 def temp_c(text: str) -> float:

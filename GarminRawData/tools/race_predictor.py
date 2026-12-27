@@ -423,7 +423,7 @@ def _run(args) -> dict:
 
     if not sessions:
         print(tr("⚠️  No session log found — run:", "⚠️  ไม่พบ session log — รัน:"))
-        print("   python3 post_session_analyzer.py --latest --update-log")
+        print("   python coach.py post")
         print(f"{'='*60}\n")
         result["error"] = "no session log"
         return result

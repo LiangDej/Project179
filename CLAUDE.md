@@ -31,7 +31,7 @@ in the user's values) just write them.
 |---|---|---|
 | VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition products and protocol, form baselines, LT2 treadmill anchors, sweat sodium, strength routine | `GarminRawData/athlete.json` | `config.py` (derives zones; **paces come from VDOT** via `vdot_math.jd_paces`) |
 | Race targets: date, distance, goal tiers, stations, location, expected weather | `GarminRawData/races.json` | `race_registry.py` |
-| Season plan: phases (dates, `weekly_km`, `long_rule`) and workout specs | `GarminRawData/training_plan.json` | `config.py` → `training_planner.week_plan` (capped by `jd_rules`) |
+| Season plan: phases (dates, `weekly_km`, `long_rule`) and workout specs | `GarminRawData/training_plan.json` (first version: `scripts/make_plan.py`) | `config.py` → `training_planner.week_plan` (capped by `jd_rules`) |
 | Decision limits (ACWR, pain, readiness, strides, form, heat) and command routes | `GarminRawData/coach_rules.json` (tracked, nothing personal) | `coach_rules.py` → `coach_gate` → `readiness` → `session_prescriber` |
 | Daily pain score, belt speed, gels | `GarminRawData/run_notes.json` (gitignored, written by `coach.py note`) | `coach_gate.pain_now`, analyzer, scorer |
 | Output language (`en`/`th`) and units (`metric`/`imperial`) | `athlete.json` → `language`, `units` | `i18n.py` (`tr(en, th)`: every message needs both), `units.py` |
@@ -55,6 +55,8 @@ How it fits together and what each file does: [ARCHITECTURE.md](ARCHITECTURE.md)
 .venv/bin/python GarminRawData/tests/test_suite.py
 (cd GarminRawData/tools && ../../.venv/bin/python -m unittest tests.test_tools)
 ```
+
+`.venv/bin/python GarminRawData/tests/simulate_runners.py --seed N` checks the coach against 100 made-up runners; run it after a change to planning, zones or readiness.
 
 New tests come from real mistakes: found a wrong answer → write a test that fails, then fix it. CI uses the example data
 from `tests/make_fixtures.py`. The suite checks plausibility (results make physiological sense), formulas, consistency

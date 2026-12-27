@@ -59,9 +59,36 @@ def check_settings() -> None:
     if (read_json(DATA / "athlete.json") or {}).get("name") == "Your Name":
         report(False, "athlete.json has your own values",
                "it is still the example: wrong heart-rate zones are unsafe, fill in your own")
+    check_values(read_json(DATA / "athlete.json") or {})
     home = (read_json(DATA / "athlete.json") or {}).get("home") or {}
     report(bool(home.get("climate")), f"Home city: {home.get('name', 'not set')}",
            'python scripts/set_home.py "City, XX"   (without it there is no heat advice)', required=False)
+
+
+def check_values(a: dict) -> None:
+    """Typing mistakes that would quietly give wrong zones."""
+    rhr, mhr, lthr, vdot = (a.get(k) for k in ("rhr", "mhr", "lthr", "vdot"))
+    if not all(isinstance(v, (int, float)) for v in (rhr, mhr, vdot)):
+        report(False, "vdot, rhr and mhr in athlete.json", "all three are needed (docs/setup.md, step 3)")
+        return
+    report(30 <= rhr <= 100 and 130 <= mhr <= 225 and 20 <= vdot <= 85, f"VDOT {vdot}, resting HR {rhr}, max HR {mhr}",
+           "one of these does not look right: check it in athlete.json")
+    if not lthr:
+        report(False, "Threshold heart rate (lthr)", "not set: the coach uses 90% of max HR until you do a 30-minute test", required=False)
+    else:
+        report(0.78 <= lthr / mhr <= 0.97, f"Threshold HR {lthr} = {lthr / mhr:.0%} of max HR",
+               "usually 80-95%: check lthr and mhr in athlete.json", required=False)
+
+
+def check_plan() -> None:
+    races, plan = read_json(DATA / "races.json") or {}, read_json(DATA / "training_plan.json") or {}
+    race = (races.get("races") or {}).get(races.get("active_race")) or {}
+    day, today = str(race.get("date", "")), date.today().isoformat()
+    if report(day >= today, f"Next race: {race.get('name', 'none')} {day}", "put your next race in races.json", required=False):
+        ends = max((str(p.get("end", "")) for p in plan.get("phases", [])), default="")
+        starts = min((str(p.get("start", "9")) for p in plan.get("phases", [])), default="9")
+        report(starts <= today and ends >= day, "Season plan covers today until the race",
+               "python scripts/make_plan.py --write", required=False)
 
 
 def check_history() -> None:
@@ -93,6 +120,7 @@ def main() -> int:
                       "python -m pip install -r requirements.txt")
     check_login_file()
     check_settings()
+    check_plan()
     check_history()
     if a.login and packages:
         check_login()
