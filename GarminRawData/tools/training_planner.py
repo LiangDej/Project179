@@ -20,6 +20,8 @@ try:
     from config import (ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS, TRAINING_PHASES,
                         PHASE_PRESCRIPTIONS, get_current_phase, render_prescription)
     from jd_rules import long_run_cap
+    from coach_rules import RULES
+    from volume_history import run_km_by_week, chronic_km, week_cap_km
 except ImportError:
     print("❌ config.py not found — run from GarminRawData/tools/")
     sys.exit(1)
@@ -257,9 +259,7 @@ def _build_session_schedule(q_max: int, long_km, structure: dict | None = None) 
 # ---------------------------------------------------------------------------
 # Format pace
 # ---------------------------------------------------------------------------
-def fmt_pace(sec: float) -> str:
-    m, s = divmod(int(sec), 60)
-    return f"{m}:{s:02d}/km"
+from vdot_math import fmt_pace  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -291,6 +291,11 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
     print(f"{'#':<4} {'สัปดาห์':<12} {'Phase':<14} {'km':>5} {'Quality':>8}  Sessions")
     print("-" * 70)
 
+    mondays = [start + timedelta(weeks=w) for w in range(weeks_total)]
+    race_km = {m: sum(r["dist_km"] for r in RACE_TARGETS.values() if m <= r["date"] <= m + timedelta(days=6))
+               for m in mondays}
+    acwr = projected_acwr([(m, week_plan(m, race_key, race_date)["km_target"], race_km[m]) for m in mondays])
+    over = []
     peak_km = 0
     for w in range(weeks_total):
         week_start = start + timedelta(weeks=w)
@@ -323,6 +328,10 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         elif km == peak_km and phase_name not in ("taper", "recovery"):
             marker = "⭐ peak"
 
+        if acwr.get(week_start, 0) > RULES["load"]["acwr_max"] and week_start > today:
+            over.append(week_start)
+            marker += f"  ⚠️ ACWR {acwr[week_start]}"
+
         phase_label = phase_name.replace("_", " ").title()
         print(f"{w+1:<4} {str(week_start):<12} {phase_label:<14} {km:>5}  {qual_str:>8}  "
               f"L{wp['long_km']:<3} {marker}{'  ✂️ JD' if wp['long_capped'] else ''}")
@@ -330,6 +339,8 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
 
     print()
     print(f"⭐ Peak week: {peak_km} km")
+    print(f"⚠️ {len(over)} สัปดาห์เกินเพดาน ACWR {RULES['load']['acwr_max']} — ปรับ km_weeks ใน training_plan.json"
+          if over else f"✅ ทุกสัปดาห์อยู่ใต้เพดาน ACWR {RULES['load']['acwr_max']}")
     print()
 
     # Paces reference
@@ -402,7 +413,43 @@ def _phase_week_km(phase_info: dict, monday: date) -> tuple[int, bool]:
     wk = max(0, (monday - phase_info["start"]).days // 7)
     raw = lo + (hi - lo) * min(1.0, wk / max(1, total - 1))
     deload = (wk + 1) % 4 == 0 and phase_info["phase"] not in ("taper", "recovery")
+    explicit = (phase_info.get("km_weeks") or {}).get(monday.isoformat())
+    if explicit is not None:      # training_plan.json: one agreed number for this week
+        return int(explicit), deload
     return int(round(raw * (DELOAD_FACTOR if deload else 1.0))), deload
+
+
+def _acwr_capped(phase_info: dict, monday: date, km: int) -> tuple[int, str | None]:
+    """Hold this week and next week under the ACWR cap, from the km really run.
+    Later weeks are only a plan: build_plan flags them instead of changing them."""
+    this_monday = date.today() - timedelta(days=date.today().weekday())
+    if not this_monday <= monday <= this_monday + timedelta(days=7):
+        return km, None
+    weeks = run_km_by_week()
+    if monday > this_monday and date.today().weekday() < 6 and weeks:
+        now = get_current_phase(this_monday)      # week still running: assume it ends as planned
+        if now and now.get("weekly_km"):
+            plan_now, _ = _acwr_capped(now, this_monday, _phase_week_km(now, this_monday)[0])
+            weeks[this_monday] = max(weeks.get(this_monday, 0.0), plan_now)
+    cap = week_cap_km(monday, weeks)
+    if cap is None or km <= cap:
+        return km, None
+    return cap, (f"ระยะ {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: "
+                 f"เฉลี่ย {RULES['load']['prev_weeks']} สัปดาห์ก่อน {chronic_km(monday, weeks):.0f} km)")
+
+
+def projected_acwr(plan: list) -> dict:
+    """{Monday: ACWR} for [(monday, km, race_km)] — real history, then the plan.
+    Race km count as load for later weeks but a race week is not judged itself."""
+    weeks, out = run_km_by_week(), {}
+    if not weeks:
+        return out
+    for monday, km, race_km in plan:
+        base = chronic_km(monday, weeks)
+        if not race_km and base >= RULES["load"]["min_chronic_km"] and km > RULES["load"]["return_week_km"]:
+            out[monday] = round(km / base, 2)
+        weeks[monday] = max(weeks.get(monday, 0.0), km + race_km)
+    return out
 
 
 def _long_override(phase_info: dict | None, monday: date) -> dict | None:
@@ -497,8 +544,10 @@ def week_plan(monday: date = None, race_key: str | None = None,
     phase_info = get_current_phase(monday)
     phase_name = phase_info["phase"] if phase_info else get_phase_for_week(weeks_to_race, total_weeks)
 
+    load_capped = None
     if phase_info and phase_info.get("weekly_km"):
         km_target, is_deload = _phase_week_km(phase_info, monday)
+        km_target, load_capped = _acwr_capped(phase_info, monday, km_target)
         vol_src = "plan"
     else:
         actual_recent_km   = _current_weekly_km()
@@ -542,6 +591,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
         "total_weeks":  total_weeks,
         "km_target":    km_target,
         "volume_source": vol_src,
+        "load_capped":  load_capped,
         "is_deload":    is_deload,
         "phase":        phase_name,
         "days_to_race": days_to_race,

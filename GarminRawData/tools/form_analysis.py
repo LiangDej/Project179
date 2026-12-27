@@ -16,6 +16,10 @@ from __future__ import annotations
 
 import math
 
+from coach_rules import RULES
+
+STRIDE = RULES["strides"]
+
 # Thresholds (first-third vs last-third of the run)
 GCT_FATIGUE_MS   = 10     # GCT rises ≥10 ms → form fatigue
 VR_FATIGUE_PCT   = 0.5    # vertical ratio rises ≥0.5 %-points
@@ -162,6 +166,54 @@ def cadence_lock(samples: list[dict]) -> dict | None:
         verdict = "not detected"
     return {"locked_share": round(locked, 2), "r": round(r, 2),
             "n": len(pairs), "verdict": verdict}
+
+
+def detect_strides(data: dict) -> dict | None:
+    """Strides inside an easy run, from the watch laps.
+
+    {"reps": [...], "start_s", "end_s"} or None. start/end bound the block that
+    the easy grade must ignore: short fast laps lift HR on purpose, and grading
+    them as "easy run too hard" punishes the session that was prescribed."""
+    laps = ((data.get("_activitySplits") or {}).get("lapDTOs")) or []
+    steady = [l for l in laps if (l.get("duration") or 0) > STRIDE["max_s"]]
+    dur = sum(l["duration"] for l in steady)
+    if not dur:
+        return None
+    base = sum(l.get("distance") or 0 for l in steady) / dur
+    reps, t = [], 0.0
+    for l in laps:
+        d, v = l.get("duration") or 0, 0.0
+        if d:
+            v = (l.get("distance") or 0) / d
+        if STRIDE["min_s"] <= d <= STRIDE["max_s"] and base and v >= base * STRIDE["min_speedup"]:
+            reps.append({"start_s": t, "sec": round(d), "pace": _pace_str(1000 / v), "kmh": round(v * 3.6, 1),
+                         "cad": round(l.get("averageRunCadence") or 0) or None,
+                         "gct": round(l.get("groundContactTime") or 0) or None, "max_hr": l.get("maxHR")})
+        t += d
+        if reps and reps[-1]["start_s"] == t - d:
+            end = t
+    if len(reps) < STRIDE["min_count"]:
+        return None
+    return {"reps": reps, "start_s": reps[0]["start_s"], "end_s": end + STRIDE["settle_s"]}
+
+
+def hr_outside(data: dict, start_s: float, end_s: float) -> list:
+    """HR samples outside [start_s, end_s] of timer time."""
+    desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors", [])}
+    out = []
+    for m in data.get("activityDetailMetrics", []):
+        row = m.get("metrics", [])
+        hr, t = _val(row, desc.get("directHeartRate")), _val(row, desc.get("sumDuration"))
+        if hr and t is not None and not start_s <= t <= end_s:
+            out.append(hr)
+    return out
+
+
+def print_strides(s: dict) -> None:
+    print(f"\n💨 STRIDES ({len(s['reps'])} ครั้ง — ไม่นับในเกรด easy)")
+    print(f"   {'#':>2} {'วินาที':>6} {'pace':>6} {'km/h':>5} {'cad':>4} {'GCT':>4} {'HR max':>6}")
+    for i, r in enumerate(s["reps"], 1):
+        print(f"   {i:>2} {r['sec']:>6} {r['pace']:>6} {r['kmh']:>5} {r['cad'] or '—':>4} {r['gct'] or '—':>4} {r['max_hr'] or '—':>6}")
 
 
 def analyze_form(data: dict, belt_kmh: float | None = None) -> dict:

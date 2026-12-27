@@ -34,6 +34,9 @@ sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(COACH_MCP))
 
 from config import ATHLETE  # noqa: E402
+from coach_rules import RULES  # noqa: E402
+
+HEAT = RULES["heat"]
 
 CACHE_DIR  = Path(__file__).resolve().parent.parent / "wellness"
 
@@ -186,10 +189,12 @@ def analyze(days: int = 60) -> dict:
     # Current acclimation score (14-day window)
     score_now = acclimation_score(daily_ht, today, window=14)
 
-    # Status label
-    if score_now >= ACCL_THRESHOLD_GOOD:
+    # Status needs load AND repeated exposure: one long race effort scored
+    # "well acclimated" after a month on an air-conditioned treadmill (Dec 2026).
+    sessions_14d = sum(str(today - timedelta(days=i)) in daily for i in range(14))   # days, not files
+    if score_now >= ACCL_THRESHOLD_GOOD and sessions_14d >= HEAT["sessions_good"]:
         accl_status = "Well acclimated"
-    elif score_now >= ACCL_THRESHOLD_FAIR:
+    elif score_now >= ACCL_THRESHOLD_FAIR and sessions_14d >= HEAT["sessions_fair"]:
         accl_status = "Partially acclimated"
     else:
         accl_status = "Minimal acclimation"
@@ -199,7 +204,8 @@ def analyze(days: int = 60) -> dict:
     h_trimp_7d = sum(daily.get(str(today - timedelta(days=i)), {}).get("h_trimp", 0) for i in range(7))
     heat_bonus_7d = round(h_trimp_7d - trimp_7d, 1)
 
-    pv_benefit = min(10.0, score_now / ACCL_THRESHOLD_GOOD * 10)
+    exposure = min(1.0, sessions_14d / HEAT["sessions_good"])
+    pv_benefit = min(10.0, score_now / ACCL_THRESHOLD_GOOD * 10) * exposure
 
     # Pace protection = how much of the heat pace penalty acclimation offsets.
     # Evidence: heat acclimation reliably improves performance IN THE HEAT by ~4-7%
@@ -233,7 +239,7 @@ def analyze(days: int = 60) -> dict:
     # the race — report it decaying instead of "100 % retained" (v1.8.1).
     cool_race = RACE_TEMP is not None and float(RACE_TEMP) < COOL_RACE_C
     score_race_day = acclimation_retained(max(0, days_to_race), score_now) if cool_race else score_now
-    pv_race = min(10.0, score_race_day / ACCL_THRESHOLD_GOOD * 10)
+    pv_race = min(10.0, score_race_day / ACCL_THRESHOLD_GOOD * 10) * exposure
     pv_race_perf = round(pv_race * 0.4, 1)  # heat pace protection (conservative)
 
     # Phase recommendations for Hot Weather Maintenance
@@ -272,6 +278,7 @@ def analyze(days: int = 60) -> dict:
         "as_of": str(today),
         "score": score_now,
         "status": accl_status,
+        "sessions_14d": sessions_14d,
         "trimp_7d": round(trimp_7d, 1),
         "h_trimp_7d": round(h_trimp_7d, 1),
         "heat_bonus_7d": heat_bonus_7d,
@@ -297,12 +304,7 @@ def main():
 
     r = analyze(args.days)
 
-    if r["score"] >= ACCL_THRESHOLD_GOOD:
-        status_emoji = "🟢"
-    elif r["score"] >= ACCL_THRESHOLD_FAIR:
-        status_emoji = "🟡"
-    else:
-        status_emoji = "🔴"
+    status_emoji = {"Well": "🟢", "Partially": "🟡"}.get(r["status"].split()[0], "🔴")
 
     print("=" * 65)
     print(f"🌡️  HEAT ACCLIMATION TRACKER — {r['as_of']}")
@@ -312,6 +314,7 @@ def main():
 
     print(f"📊 Current Status:")
     print(f"   Acclimation score (14d) : {r['score']}  {status_emoji} {r['status']}")
+    print(f"   วิ่ง outdoor ใน 14 วัน   : {r["sessions_14d"]} วัน  (ต้องมี ≥{HEAT['sessions_good']} ถึงนับว่าชินร้อน)")
     print(f"   TRIMP 7d (plain)        : {r['trimp_7d']:.0f}")
     print(f"   TRIMP 7d (heat-adj)     : {r['h_trimp_7d']:.0f}  (+{r['heat_bonus_7d']:.0f} heat bonus)")
     print()

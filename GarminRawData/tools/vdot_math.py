@@ -14,6 +14,12 @@ import math
 import typing
 
 
+def fmt_pace(sec_per_km: float) -> str:
+    """'M:SS/km' — the one copy; five tools used to carry their own."""
+    m, s = divmod(int(sec_per_km), 60)
+    return f"{m}:{s:02d}/km"
+
+
 def compute_vdot(distance_m: float, duration_min: float,
                  min_dist_m: float = 1000) -> typing.Optional[float]:
     """

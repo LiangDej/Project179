@@ -26,6 +26,7 @@ from config import ATHLETE, DAY_NUTRITION  # noqa: E402
 from readiness import (readiness_assess, readiness_decision,  # noqa: E402,F401
                        RHR_WARN_DELTA, RHR_HIGH_DELTA, active_races, active_taper)
 from garmin_client import get_client, get_health_cached    # noqa: E402
+from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
 from hrv_trend import readiness_hrv, night_hrv_state, rhr_baseline  # noqa: E402
 
 RACE_DATES = active_races()
@@ -60,9 +61,8 @@ def get_taper_phase(on_date: date | None = None):
 def main():
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pain", choices=["none", "mild", "moderate"],
-                        default=ATHLETE.get("pain_status", "none"),
-                        help="Overrides athlete.json → pain_status for this run only")
+    parser.add_argument("--pain", choices=PAIN_ORDER, default=None,
+                        help="Overrides coach_gate.pain_now() for this run only")
     parser.add_argument("--offline", action="store_true",
                         help="ใช้ health cache เท่านั้น ไม่ต่อ Garmin (ใช้เมื่อ API ไม่พร้อม)")
     parser.add_argument("--fresh", action="store_true",
@@ -72,7 +72,11 @@ def main():
 
     today     = date.today()
     today_str = today.strftime("%Y-%m-%d")
-    from session_prescriber import prescribe_day, WEEKDAY_TH
+    _pain = pain_now(today)
+    _week = week_state(today)
+    if args.pain is None:
+        args.pain = _pain["level"]
+    from session_prescriber import prescribe_day, _done_by_day, WEEKDAY_TH
     from training_planner import get_week_info as _get_week_info
     _wi = _get_week_info()
     day_type = _wi["structure"][today.weekday()]
@@ -87,7 +91,7 @@ def main():
     if args.offline:
         print("   📦 OFFLINE MODE")
     if args.pain != "none":
-        print(f"   🌡️  Pain: {args.pain.upper()}")
+        print(f"   🌡️  Pain: {args.pain.upper()}  ({_pain['why']})")
     print(f"{'═'*55}")
 
     # --- Race Countdown ---
@@ -272,6 +276,11 @@ def main():
         print(f"   Week {_week_num}/{_total_weeks} — Phase: {_phase.replace('_',' ').title()}{_deload_tag}")
         print(f"   Done so far : {_done_km} km  ({_pct}% ของเป้า)")
         print(f"   Target      : {_km_target} km")
+        if _wi.get("load_capped"):
+            print(f"   🛡️  {_wi['load_capped']}")
+        if _week["acwr"]:
+            _wl = {"ok": "🟢", "high": "🟡 เกินเพดาน", "danger": "🔴 เกินเขตอันตราย"}[_week["level"]]
+            print(f"   ACWR (km)   : {_week['acwr']}  {_wl}")
         # v1.8.6: cardio cross-training (elliptical/bike/swim) is in PMC/ACWR
         # but was invisible here — a 45-min elliptical week read "ขาด 3.9 km".
         try:
@@ -284,11 +293,13 @@ def main():
                 print(f"   Cross-train : {_ct_min} นาที ({_kinds}) — ไม่นับเป็น km แต่นับใน CTL/ACWR แล้ว")
         except Exception:
             pass
-        if _days_left > 0:
+        if _week["level"] != "ok":
+            print("   สรุปสัปดาห์ : 🛑 เกินเพดานแล้ว — ไม่ต้องเก็บระยะเพิ่ม")
+        elif _days_left > 0:
             print(f"   Remaining   : {round(_remain,1)} km ใน {_days_left} วัน → ~{_per_day} km/day")
         else:
             _delta = round(_done_km - _km_target, 1)
-            _mark  = "✅ ครบเป้า" if _delta >= 0 else f"⚠️  ขาด {abs(_delta)} km"
+            _mark  = "✅ ครบเป้า" if _delta >= 0 else f"ต่ำกว่าเป้า {abs(_delta)} km — ไม่ต้องชดเชยสัปดาห์หน้า"
             print(f"   สรุปสัปดาห์ : {_mark}")
     except Exception as _e:
         print(f"   ⚠️  ไม่สามารถคำนวณ weekly volume: {_e}")
@@ -311,10 +322,14 @@ def main():
         print("   ⚠️  ไม่สามารถตรวจสอบได้")
 
     # --- Training Decision + Plan (same engine as the weekly plan) ---
-    _s = prescribe_day(today, _wi, bb, readiness_hrv(health), args.pain, rhr, _rb, live=True)
+    _s = prescribe_day(today, _wi, bb, readiness_hrv(health), args.pain, rhr, _rb, live=True,
+                       room_km=_week["room_km"])
     decision = _s["decision"]
     print(f"\n{SEP}")
     print(f"🎯 TODAY'S PLAN{taper_tag}")
+    _did = _done_by_day(today, today).get(today_str)
+    if _did:
+        print(f"   ✅ วันนี้ทำแล้ว: {' + '.join(_did)} — ด้านล่างคือแผนก่อนวิ่ง ไม่ใช่ให้วิ่งเพิ่ม")
     if _s.get("reason"):
         print(f"   {_s['reason']}")
     for _o in _s.get("others", []):

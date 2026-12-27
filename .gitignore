@@ -41,6 +41,7 @@ GarminRawData/SessionCache/
 
 # Personal athlete data — copy *.example.json → *.json and fill in your values
 GarminRawData/athlete.json
+GarminRawData/run_notes.json
 GarminRawData/races.json
 GarminRawData/training_plan.json
 

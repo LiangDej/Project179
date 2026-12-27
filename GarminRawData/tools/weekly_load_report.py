@@ -254,16 +254,24 @@ def main():
 
         # JD progression check (replaces the "10 % rule", which JD does not
         # use) — only once the week is over; a partial week can't be judged.
+        from coach_gate import week_state
+        guard = week_state(today)
         jd_step = JD_STEP_KM_PER_SESSION * max(1, cur['n_sessions'])
         if not week_complete:
             print(f"ℹ️  สัปดาห์นี้ยังไม่จบ ({days_elapsed}/7 วัน) — ตัวเลข compliance/taper verdict รอครบสัปดาห์ก่อน")
         elif delta > jd_step:
             print(f"⚠️  Volume เพิ่ม {delta:.1f} km > เพดาน JD {jd_step:.1f} km "
                   f"(≈1 mile × {cur['n_sessions']} sessions) — คงระดับนี้ 3–4 สัปดาห์ก่อนเพิ่ม")
+        elif guard["level"] != "ok":
+            pass                                  # the ACWR line below is the verdict
         elif pct < -30:
             print(f"✅ Taper Volume ลดลงดีมาก ({pct:.1f}%)")
         else:
             print(f"✅ Volume เพิ่มขึ้นอยู่ในเกณฑ์ JD (≤ {jd_step:.1f} km)")
+
+        if guard["level"] != "ok":
+            print(f"{'🔴' if guard['level'] == 'danger' else '🟡'} ACWR {guard['acwr']} — {guard['done_km']} km เทียบเฉลี่ย "
+                  f"{guard['chronic_km']} km (เพดาน {guard['cap_km']} km) — สัปดาห์หน้าอย่าเพิ่ม")
 
         # JD long-run limit (≤25–30 % of the week, ≤150 min)
         if week_complete and cur['lr_dist']:

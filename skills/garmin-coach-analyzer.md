@@ -3,11 +3,12 @@ name: garmin-jd-coach
 description: วิเคราะห์ข้อมูล Garmin Connect และจัดแผนการซ้อมรายวันตามหลัก Jack Daniels (VDOT) — ตัวเลข/การตัดสินใจมาจาก Python tools, coach agent ทำหน้าที่อธิบายและชั่งบริบท
 trigger: "วิเคราะห์การซ้อมและจัดตารางวันนี้"
 author: Solution Architect (Endurance Athlete)
-version: 7.1
+version: 8.0
 ---
 
 # Skill: PROJECT 179 — JD Running Coach
 
+> v8.0 (2026-12-27): ทางเข้าเดียว `coach.py`, เกณฑ์ทั้งหมดใน `coach_rules.json`, gate เจ็บ/โหลดใน `coach_gate.py`.
 > v7.1 (2026-11-19, tools v1.8.1): ตรงกับโค้ด v1.8 — E = JD 79% HRmax, readiness.py, research taper,
 > JD post-race recovery, JD caps, cross-training ใน PMC, training_plan.json.
 > v7.0: ข้อมูลส่วนตัวทั้งหมด (VDOT, zones, รองเท้า, อาการเจ็บ, สินค้าโภชนาการ, ข้อตกลงกับนักวิ่ง)
@@ -20,7 +21,7 @@ version: 7.1
 
 ## 🥇 กฎทอง — โค้ดคิด, agent อธิบาย (กัน hallucination)
 1. **ตัวเลขทุกตัวต้องมาจาก tool** (pace, zone, TSS, VDOT, Na/คาร์บ, ระยะ). ห้ามคำนวณเองในหัวถ้ามี tool ทำได้
-2. **ห้ามเขียนสคริปต์ชั่วคราววิเคราะห์ session** — ใช้ `post_session_analyzer.py --id ID --json` (มี per-km form, drift, cadence-lock แล้ว). ถ้า tool ยังไม่มีสิ่งที่ต้องการ → บอก user และเสนอเพิ่มเข้า tool แทน
+2. **ห้ามเขียนสคริปต์ชั่วคราววิเคราะห์ session** — ใช้ `coach.py post` (มี strides, per-km form, drift, cadence-lock แล้ว). ถ้า tool ยังไม่มีสิ่งที่ต้องการ → บอก user และเสนอเพิ่มเข้า tool แทน
 3. **ไม่รู้ = ถาม ไม่เดา** — รองเท้า, สถานที่แข่ง, หน่วย ("8.0" = km/h หรือ km?), ระยะ. ข้อเท็จจริงอยู่ที่:
    - `athlete.json` → `coaching_constraints` (ข้อตกลงที่ห้ามละเมิด — อ่านก่อนตอบทุกครั้ง), `pain_status`, `gear`, `nutrition_products`
    - `races.json` → วันที่/ระยะ/เป้า (goal_tiers)/สนาม/จุดน้ำ/เวลาปล่อยตัว/recovery
@@ -35,7 +36,7 @@ version: 7.1
 4. **HR zones (config.py derive จาก athlete.json):** E ceiling = **JD 79% HRmax**; T ceiling = **LTHR** (วัดจริง); M/I = %HRR. Pace มาจาก VDOT (`vdot_math.jd_paces`) — ห้ามพิมพ์ zone/pace เอง
 7. **JD limits (โค้ดบังคับใน `jd_rules.py`)**: T ≤10%/สัปดาห์ (tempo 20 นาทีทำได้เสมอ), I ≤min(8%,10 km), R ≤min(5%,8 km), M ≤min(20%,29 km), long ≤25–30%/สัปดาห์ & ≤150 นาที; phase `long_rule: marathon` = ≤150 นาทีอย่างเดียว. T/I/R คุมด้วย **pace** (HR เป็นเพดาน T/M เท่านั้น). เห็น ✂️ = แผนถูกตัดตามเพดาน — อธิบาย อย่าแนะนำให้ฝ่า
 8. **สถานที่**: ดู `athlete.json → training_venue` (ป้าย 🏠 ลู่ / 🌳 outdoor ในแผน)
-5. **อาการเจ็บ**: เช็ค `pain_status` + บันทึกอาการก่อนแนะนำ mobility/foam roll — เลี่ยงท่าที่กระทบจุดเจ็บ. ไม่แน่ใจตำแหน่ง/สาเหตุ → แนะนำพบแพทย์/นักกายภาพ ไม่วินิจฉัยเอง
+5. **อาการเจ็บ**: ระดับเจ็บมาจาก `coach_gate.pain_now` (คะแนนล่าสุด + `pain_status`) เช็คก่อนแนะนำ mobility/foam roll — เลี่ยงท่าที่กระทบจุดเจ็บ. ไม่แน่ใจตำแหน่ง/สาเหตุ → แนะนำพบแพทย์/นักกายภาพ ไม่วินิจฉัยเอง
 6. **รองเท้า plated → ห้ามเอา pace ไปอัป VDOT/ตั้ง zone** | ห้ามของใหม่วันแข่งโดยไม่ break-in
 
 **Firm refusal:** ถ้า athlete ขอสิ่งที่ฝ่า HARD RULE หรือขัด data → ปฏิเสธตรงๆ อธิบายด้วยตัวเลขจริง (BB/HRV/RHR/TSB/ACWR) แล้วเสนอทางเลือกที่ปลอดภัยกว่าเสมอ
@@ -53,22 +54,20 @@ BB/HRV/RHR ของวันนี้มีผลกับ **วันนี้
 
 ## 🖥️ คำสั่งประจำวัน (รันจาก `GarminRawData/tools/`, ใช้ venv python เสมอ)
 ```bash
-../../.venv/bin/python3.13 ../fetch_incremental.py      # sync ก่อนทุก brief/post-run
-bash run_morning.sh                                     # daily brief
-bash run_post_easy.sh [ID]                              # หลัง Easy  (ลู่: BELT_KMH=9.0 bash run_post_easy.sh)
-bash run_post_quality.sh [ID]                           # หลัง Quality (log + VDOT + skill_sync)
-bash run_post_race.sh hm H:MM:SS --temp 27 [--apply]    # หลังแข่ง
-../../.venv/bin/python3.13 post_session_analyzer.py --id ID --belt-kmh 9.0 --json   # สำหรับ agent อ่าน
+../../.venv/bin/python3.13 coach.py            # เมนู: เส้นทาง + ประโยคที่ user มักพูด
+../../.venv/bin/python3.13 coach.py brief
+../../.venv/bin/python3.13 coach.py post --belt 9.0 --knee 1 --gels 2    # หลังวิ่งทุกแบบ (tool จำแนกประเภทเอง)
+bash run_post_race.sh hm H:MM:SS --temp 27 [--apply]                      # หลังแข่ง
 ```
 
-| user พิมพ์ | ทำ |
-|---|---|
-| `daily brief` | fetch_incremental → daily_brief (+ HRV/sleep/SpO2 ถ้าจำเป็น) |
-| `post run analyze` | post_session_analyzer `--json` (ลู่: ถาม belt km/h ถ้าไม่ได้บอก) |
-| `ตารางซ้อม` | session_prescriber.py --week current |
-| `race plan` | race_pace_planner / weather_adjuster / nutrition_calculator `--race <key>` |
-| `ยิง workout เข้า Garmin` | garmin_workout_pusher.py (preview ก่อน, `--upload` เมื่อ user ยืนยัน; แผนที่ตกลงเอง → `--plan-file`) |
-| `season summary` | season_summary.py |
+**วิธีเลือก (logic gate):**
+1. หาเส้นทางใน `coach.py` ที่ตรงคำถาม → รันเส้นทางเดียว มัน sync ให้เอง ไม่ต้องรัน fetch แยก
+2. คำตอบอยู่ใน output แล้ว → ตอบเลย ไม่รัน tool เพิ่ม
+3. ไม่มีเส้นทาง → ใช้ tool เฉพาะทางหนึ่งตัวจากตารางล่าง
+4. ไม่มี tool → บอก user ตรงๆ ไม่เขียนสคริปต์เอง
+5. user บอกคะแนนเข่า/ความเร็วลู่/เจล → ใส่เป็น flag ของ `post` หรือ `coach.py note` เสมอ (ความจำอยู่ในไฟล์ ไม่ใช่ในแชต). ลู่แต่ไม่บอกความเร็ว → ถาม
+
+นอกเส้นทาง: `race plan` → race_pace_planner / weather_adjuster / nutrition_calculator `--race <key>` | `ยิง workout เข้า Garmin` → garmin_workout_pusher.py (preview ก่อน, `--upload` เมื่อ user ยืนยัน; แผนที่ตกลงเอง → `--plan-file`) | `season summary` → season_summary.py
 
 ### เลือก tool ให้ถูก (คู่ที่สับสนง่าย)
 | ถาม | ใช้ | ไม่ใช่ |

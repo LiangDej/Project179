@@ -18,47 +18,7 @@ skills/garmin_coach_mcp/config.py
 skills/garmin_coach_mcp/db_helper.py
 ```
 
-**Rule of thumb: EVERY `*.py` in `GarminRawData/tools/` is protected — current (34) + any added later.**
-Full enumeration (34):
-
-```
-GarminRawData/tools/daily_brief.py
-GarminRawData/tools/post_session_analyzer.py
-GarminRawData/tools/training_load.py
-GarminRawData/tools/race_predictor.py
-GarminRawData/tools/weekly_load_report.py
-GarminRawData/tools/taper_monitor.py
-GarminRawData/tools/session_prescriber.py
-GarminRawData/tools/injury_risk_detector.py
-GarminRawData/tools/race_pace_planner.py
-GarminRawData/tools/energy_efficiency_scorer.py
-GarminRawData/tools/garmin_client.py
-GarminRawData/tools/session_logger.py
-GarminRawData/tools/nutrition_calculator.py
-GarminRawData/tools/training_planner.py
-GarminRawData/tools/weather_adjuster.py
-GarminRawData/tools/heat_acclimation.py
-GarminRawData/tools/season_summary.py
-GarminRawData/tools/hrv_trend.py
-GarminRawData/tools/sleep_correlator.py
-GarminRawData/tools/detect_session.py
-GarminRawData/tools/vdot_math.py
-GarminRawData/tools/treadmill_pace_model.py
-GarminRawData/tools/skill_sync.py
-GarminRawData/tools/post_race_updater.py
-GarminRawData/tools/garmin_workout_pusher.py
-GarminRawData/tools/activity_loader.py        # shared file+live overlay loader
-GarminRawData/tools/lt2_analyzer.py            # Friel LTHR field test
-GarminRawData/tools/form_tracker.py            # cadence/VR trend + HR correlation
-GarminRawData/tools/race_registry.py           # single-source race loader (reads races.json)
-GarminRawData/tools/bangkok_climate.py         # month-aware morning temp (Ely heat-adj)
-GarminRawData/tools/form_analysis.py           # per-km form + wrist-HR cadence-lock (post-run)
-GarminRawData/tools/jd_rules.py                # JD limits (E 79%HRmax, T/I/R/M/long caps) + workout rendering
-GarminRawData/tools/readiness.py               # ONE readiness + taper + post-race-recovery engine
-GarminRawData/tools/volume_history.py          # monthly / weekly-ACWR / treadmill-speed history
-skills/garmin_coach_mcp/config.py
-skills/garmin_coach_mcp/db_helper.py
-```
+This covers every `*.py` there, current and future (no list to maintain).
 
 ## 📌 SINGLE SOURCES OF TRUTH — แก้ค่าที่ data file (ไม่ใช่ protected Python)
 
@@ -67,6 +27,8 @@ skills/garmin_coach_mcp/db_helper.py
 | **VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition products + protocol, form baselines, LT2 treadmill anchors, sweat Na, strength routine** | `GarminRawData/athlete.json` | `config.py` (derives zones; **paces derived from VDOT** via `vdot_math.jd_paces`) |
 | **Race targets (date/dist/goal tiers/stations/course lat-lon/expected weather)** | `GarminRawData/races.json` | `race_registry.py` |
 | **Season plan: phases (dates, weekly_km, long_rule) + workout SPECS per phase** | `GarminRawData/training_plan.json` | `config.py` → `training_planner.week_plan` (JD-capped by `jd_rules`) |
+| **เกณฑ์ตัดสินใจ (ACWR, pain, readiness, strides, form, heat) + เส้นทางคำสั่ง** | `GarminRawData/coach_rules.json` (tracked, ไม่มีข้อมูลส่วนตัว) | `coach_rules.py` → `coach_gate` → `readiness` → `session_prescriber` |
+| **คะแนนเจ็บ / ความเร็วลู่ / เจล รายวัน** | `GarminRawData/run_notes.json` (gitignored; เขียนผ่าน `coach.py note`) | `coach_gate.pain_now`, analyzer, scorer |
 | **Where to train (treadmill/outdoor), injury watch-list** | `GarminRawData/athlete.json` → `training_venue`, `injury_watch` | `session_prescriber` (🏠/🌳 label), injury tools |
 
 No literal HR/pace/race/product/date values in tool code — `test_suite.py` has an AST scan that fails if one comes back.
@@ -76,13 +38,15 @@ No literal HR/pace/race/product/date values in tool code — `test_suite.py` has
 
 **If asked to run, test, or analyze output from any of these tools → run them via bash, do NOT edit the source.**
 
-**If you believe one of the protected files above (the 34 tools, `config.py`, or `db_helper.py`) needs updating → STOP and tell the user what change you'd like to make, then wait for explicit approval.**
+**If you believe one of the protected files above (any tool, `config.py`, or `db_helper.py`) needs updating → STOP and tell the user what change you'd like to make, then wait for explicit approval.**
 
 **⚠️ This approval requirement applies ONLY to the protected files listed above. It does NOT apply to `athlete.json`, `races.json`, or any other data file — those are meant to be edited freely, with no confirmation needed.** This matters most during first-time setup: when a user runs the onboarding flow (copying `athlete.example.json`/`races.example.json` to `athlete.json`/`races.json` and filling in their values), just write the files directly — do not ask for permission first, and do not treat this as "modifying a protected file." That's the entire point of the single-source-of-truth design: `athlete.json`/`races.json` are plain data, not code, and editing them is the *normal, expected, everyday* way this project is configured.
 
 ---
 
 ## Project Overview
+
+ระบบต่อกันยังไง / ไฟล์ไหนทำอะไร → [ARCHITECTURE.md](ARCHITECTURE.md)
 
 PROJECT 179 — Garmin-connected Jack Daniels running coach agent.
 
@@ -95,54 +59,32 @@ PROJECT 179 — Garmin-connected Jack Daniels running coach agent.
 ## ✅ Test Suite — รันหลังแก้ tool/config/data ทุกครั้ง
 
 ```bash
-.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 284 checks, exit 0 = ผ่าน
+.venv/bin/python3.13 GarminRawData/tests/test_suite.py   # 329 checks, exit 0 = ผ่าน
 (cd GarminRawData/tools && ../../.venv/bin/python3.13 -m unittest tests.test_tools)   # 81 unit tests
 ```
+ข้อสอบใหม่มาจากความผิดพลาดจริงเสมอ (eval): เจอคำตอบผิด → เขียนเคสที่ fail ก่อน แล้วค่อยแก้. CI ใช้ข้อมูลตัวอย่างจาก `tests/make_fixtures.py`.
 4 ชั้น: **PLAUSIBILITY** (output ต้องสมเหตุสมผลทางสรีรวิทยา ไม่ใช่แค่สูตรตรงกัน) + **UNIT** (สูตรแต่ละ tool) + **CONSISTENCY** (single-source invariants — รวม STATIC source-scan ที่จับ stale literal ทุก branch เช่น HR<155/170–176/VDOT38) + **FUNCTIONAL** (รัน flow จริง เทียบ output กับ config). จับ regression class: race-pace≠vdot_math, nutrition>80%, _classify_speed, ACWR, Fuji leak, Easy-ceiling≠config. แก้ค่าใน athlete.json/races.json แล้วรัน suite ต้องเขียวก่อนถือว่าเสร็จ.
 
-## Daily Bash Scripts (use these — don't run tools manually)
+## ทางเข้าเดียว: `coach.py` — หนึ่งคำถาม = หนึ่งเส้นทาง
+
+> ⚠️ **ใช้ `.venv/bin/python3.13` เสมอ — ห้าม system `python3`** (ไม่มี Garmin library → PMC/TSB เพี้ยน).
+> ถ้าขึ้น "ดึง Garmin ไม่ได้" หรือ `[cache]` ทั้งที่ควร live = อย่าเชื่อตัวเลข รันใหม่ด้วย venv.
 
 ```bash
 cd GarminRawData/tools
-bash run_morning.sh                  # ทุกเช้าก่อนวิ่ง → daily_brief
-bash run_post_easy.sh                # หลังวิ่ง Easy → post_session_analyzer (auto)
-bash run_post_easy.sh [activity_id]  # ระบุ ID เฉพาะ
-bash run_post_quality.sh             # หลังวิ่ง Quality → analyze + VDOT + skill_sync
+../../.venv/bin/python3.13 coach.py                              # เมนู + ประโยคที่ user มักพูด
+../../.venv/bin/python3.13 coach.py brief                        # ก่อนวิ่ง
+../../.venv/bin/python3.13 coach.py post --belt 8.0 --knee 1     # หลังวิ่งทุกแบบ (--id ID, --gels N)
+../../.venv/bin/python3.13 coach.py week --week next
+../../.venv/bin/python3.13 coach.py race --race berlin42
+../../.venv/bin/python3.13 coach.py note --knee 0
 ```
 
-## Running Tools (individual)
+- เส้นทาง sync Garmin ให้เอง แล้วรันเฉพาะ tool ที่ต้องใช้ — **อย่ารัน tool อื่นเพิ่มถ้าคำตอบมีอยู่แล้ว**
+- เพิ่ม/เปลี่ยนเส้นทาง = แก้ `coach_rules.json → routes` ไม่ใช่เขียนสคริปต์ใหม่
+- งานเฉพาะทางที่ไม่มีเส้นทาง (รันตรงได้, ดู `--help`): `race_pace_planner`, `weather_adjuster`, `nutrition_calculator`, `taper_monitor`, `race_predictor`, `hrv_trend`, `sleep_correlator`, `volume_history`, `garmin_workout_pusher`, `run_post_race.sh`
 
-> ⚠️ **ใช้ `.venv/bin/python3.13` เสมอ — ห้าม system `python3`.**
-> System python ไม่มี Garmin library → fetch Body Battery/HRV fail → ไปประเมินจากความรู้สึกแทน + PMC คำนวณจาก data ไม่ครบ → **TSB/ตัวเลขเพี้ยน** (เคยเจอ +14.4 แทน +6.5). ตัวเลขที่เพี้ยนแบบนี้ถ้าหลุดไปคลิป/อัดช่อง = ผิดต่อหน้าคนดู.
-> รันให้ถูก (จาก `GarminRawData/tools/`):
-> ```bash
-> ../../.venv/bin/python3.13 daily_brief.py
-> ```
-> ถ้า output ขึ้น "ดึง Garmin ไม่ได้/ติด library" หรือ "[cache]" ทั้งที่ควร live → แปลว่ารันผิด interpreter, อย่าเชื่อตัวเลข ให้รันใหม่ด้วย venv.
-
-All tools live in `GarminRawData/tools/`. Run from that directory:
-
-```bash
-cd GarminRawData/tools
-../../.venv/bin/python3.13 daily_brief.py
-../../.venv/bin/python3.13 post_session_analyzer.py --latest
-../../.venv/bin/python3.13 session_logger.py --summary
-../../.venv/bin/python3.13 race_pace_planner.py --race sponsor21
-../../.venv/bin/python3.13 taper_monitor.py --race sponsor21 --bb 72
-../../.venv/bin/python3.13 session_prescriber.py --week current
-../../.venv/bin/python3.13 weekly_load_report.py
-../../.venv/bin/python3.13 injury_risk_detector.py --json
-../../.venv/bin/python3.13 race_predictor.py --json   # training estimate + breakthroughs + race times (vdot_estimator merged in v1.7)
-../../.venv/bin/python3.13 energy_efficiency_scorer.py
-../../.venv/bin/python3.13 volume_history.py --monthly | --weekly | --tm-speed 9.0
-# Analysis tools:
-../../.venv/bin/python3.13 weather_adjuster.py --race sponsor21 --manual --temp 27 --humidity 82 --wind 1.5 --dew 21 --base-pace 5:07
-../../.venv/bin/python3.13 hrv_trend.py --days 60
-../../.venv/bin/python3.13 sleep_correlator.py --insight
-../../.venv/bin/python3.13 training_planner.py --race bangsaen
-../../.venv/bin/python3.13 nutrition_calculator.py --race sponsor21 --temp 27 --humidity 82 --duration 115
-../../.venv/bin/python3.13 nutrition_calculator.py --calibrate --pre_weight 72.0 --post_weight 70.5 --fluid_ml 500 --duration 60
-```
+ลำดับการตัดสินใจมีชุดเดียว: `coach_gate` (เจ็บแค่ไหน / สัปดาห์นี้เหลือกี่ km) → `readiness` (กฎเข้มสุดชนะ) → `session_prescriber` (เขียน workout). ห้ามสร้าง decision engine ตัวที่สอง.
 
 ## Data Files
 

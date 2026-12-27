@@ -40,6 +40,10 @@ real values): just write the files directly.
 | VDOT, LTHR, RHR, MHR, weight, HR-zone %, nutrition, form baselines, training venue (paces are derived from VDOT) | `GarminRawData/athlete.json` |
 | Race targets (date/distance/goal tiers/stations/course/recovery) | `GarminRawData/races.json` |
 | Season plan: phases (dates, weekly_km, long_rule) + workout specs | `GarminRawData/training_plan.json` |
+| Decision thresholds + command routes | `GarminRawData/coach_rules.json` |
+
+One entry point: `GarminRawData/tools/coach.py` (run without arguments for the menu).
+How it fits together: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 No literal HR/pace/race/product/date values in tool code — `test_suite.py`
 fails on them (AST scan).

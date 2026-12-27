@@ -1,0 +1,78 @@
+{
+  "_comment": "Decision thresholds and routes for the coach tools. Generic rules, no personal data (that is athlete.json). Tools read this through coach_rules.py; no tool keeps its own copy.",
+  "load": {
+    "_help": "ACWR = week km / mean of the previous N weeks. Above acwr_max the week is capped, above acwr_danger it is a high-risk signal. return_week_km = first week allowed after a long break.",
+    "prev_weeks": 4,
+    "acwr_max": 1.3,
+    "acwr_danger": 1.5,
+    "min_chronic_km": 5.0,
+    "return_week_km": 20
+  },
+  "pain": {
+    "_help": "0-10 score from run_notes. First matching min wins. clear_zero_days = days in a row at 0 before the injury state clears by itself.",
+    "levels": [{"min": 3, "level": "stop"}, {"min": 1, "level": "mild"}, {"min": 0, "level": "none"}],
+    "valid_days": 7,
+    "clear_zero_days": 3
+  },
+  "readiness": {
+    "rhr_warn_delta": 5,
+    "rhr_high_delta": 8,
+    "bb_rest": 20,
+    "bb_low": 40,
+    "bb_quality_ok": 60,
+    "bb_strength_min": 30,
+    "easy_cap_km": 8,
+    "short_cap_km": 6,
+    "moderate_cap_km": 5,
+    "min_run_km": 3
+  },
+  "injury": {
+    "decouple_high_pct": 10.0,
+    "default_run_days": 6
+  },
+  "strides": {
+    "_help": "A stride = a lap this short and this much faster than the run's median lap. The easy grade ignores the stride block plus settle_s after it.",
+    "min_s": 8,
+    "max_s": 60,
+    "min_speedup": 1.15,
+    "min_count": 3,
+    "settle_s": 60
+  },
+  "form": {
+    "_help": "Form is compared only between easy runs, same venue, similar speed. A change smaller than 'meaningful' is noise.",
+    "min_km": 3.0,
+    "speed_band_kmh": 0.4,
+    "recent_runs": 4,
+    "min_runs": 3,
+    "meaningful": {"cadence": 2.0, "gct": 5.0, "vr": 0.3}
+  },
+  "time_trial": {
+    "_help": "One unbroken outdoor effort at or above LTHR is a performance, not an interval session.",
+    "min_minutes": 12
+  },
+  "session": {"_help": "Easy effort at or above long_km is a long run.", "long_km": 14},
+  "efficiency": {"_help": "Trend = median of the last N long runs vs the ones before.", "recent": 3, "min_change_pct": 10},
+  "scoreboard": {"_help": "A long run / week counts for a checkpoint only inside this many days before it.", "window_days": 42},
+  "heat": {
+    "_help": "Outdoor days in the last 14 needed before calling the runner acclimated (load alone can come from one hard day).",
+    "sessions_good": 7,
+    "sessions_fair": 4
+  },
+  "sync": {"ttl_minutes": 15, "lookback_days": 7},
+  "routes": {
+    "_help": "One question = one route. Steps run in order; 'when' = long | quality, matched against the tags post_session_analyzer returns (a run can be both). sync: true = reuse a sync younger than ttl, always = sync now.",
+    "brief":  {"help": "เช้าก่อนวิ่ง", "ask": ["daily brief", "วันนี้ซ้อมอะไร"], "sync": true, "steps": [{"tool": "daily_brief.py"}]},
+    "post":   {"help": "หลังวิ่งทุกแบบ", "ask": ["post run analyze", "วิ่งเสร็จแล้ว"], "sync": "always", "steps": [
+      {"tool": "post_session_analyzer.py", "args": ["--json", "--update-log"], "classify": true},
+      {"tool": "energy_efficiency_scorer.py", "when": "long"},
+      {"tool": "race_predictor.py", "when": "quality"},
+      {"tool": "skill_sync.py", "when": "quality"}]},
+    "week":   {"help": "ตารางสัปดาห์", "ask": ["ตารางซ้อม", "สัปดาห์หน้าซ้อมอะไร"], "sync": true, "steps": [{"tool": "session_prescriber.py", "args": ["--week", "current"]}]},
+    "load":   {"help": "ระยะรวม + ACWR", "ask": ["วิ่งไปเท่าไหร่แล้ว", "ACWR"], "sync": true, "steps": [{"tool": "weekly_load_report.py"}, {"tool": "volume_history.py", "args": ["--weekly", "--weeks", "12"]}]},
+    "form":   {"help": "ฟอร์มการวิ่ง", "ask": ["ฟอร์มเป็นไง"], "sync": true, "steps": [{"tool": "form_tracker.py"}]},
+    "risk":   {"help": "ความเสี่ยงบาดเจ็บ", "ask": ["เสี่ยงเจ็บไหม"], "sync": true, "steps": [{"tool": "injury_risk_detector.py"}]},
+    "race":   {"help": "พร้อมแค่ไหนสำหรับแข่ง", "ask": ["พร้อมแข่งไหม", "sub-4 ได้ไหม"], "sync": true, "steps": [{"tool": "race_scoreboard.py"}]},
+    "season": {"help": "แผนทั้งฤดู", "ask": ["แผนจนถึงแข่ง"], "sync": false, "steps": [{"tool": "training_planner.py"}]},
+    "note":   {"help": "บันทึกเข่า/ลู่/เจล", "ask": ["เข่าวันนี้ 1/10"], "sync": false, "steps": [{"tool": "run_notes.py"}]}
+  }
+}

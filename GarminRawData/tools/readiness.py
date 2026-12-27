@@ -16,15 +16,19 @@ from __future__ import annotations
 import math
 from datetime import date
 
-RHR_WARN_DELTA = 5    # bpm above baseline → no quality/long today
-RHR_HIGH_DELTA = 8    # bpm above baseline → easy/short only (illness/overreach)
-BB_REST = 20
-BB_LOW = 40
-BB_QUALITY_OK = 60
-BB_STRENGTH_MIN = 30
+from coach_rules import RULES
+
+_R = RULES["readiness"]              # cut-offs live in coach_rules.json
+RHR_WARN_DELTA = _R["rhr_warn_delta"]    # bpm above baseline → no quality/long today
+RHR_HIGH_DELTA = _R["rhr_high_delta"]    # bpm above baseline → easy/short only (illness/overreach)
+BB_REST = _R["bb_rest"]
+BB_LOW = _R["bb_low"]
+BB_QUALITY_OK = _R["bb_quality_ok"]
+BB_STRENGTH_MIN = _R["bb_strength_min"]
 STRENGTH_RECOVERY_FRACTION = 1 / 3   # first third of the JD window: mobility only (coach rule)
-EASY_CAP_KM = 8       # default distance cap when a hard day is downgraded
-SHORT_CAP_KM = 6
+EASY_CAP_KM = _R["easy_cap_km"]      # default distance cap when a hard day is downgraded
+SHORT_CAP_KM = _R["short_cap_km"]
+MIN_RUN_KM = _R["min_run_km"]        # less room than this = not worth a run → rest
 
 #   window      days before race where taper rules start
 #   no_quality  quality becomes easy at ≤ this many days (intensity kept before)
@@ -110,7 +114,7 @@ def active_taper(on_date: date, races: list[dict] | None = None):
 
 def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
                      rhr=None, rhr_baseline=None, no_quality=None, planning=False,
-                     recovery=None):
+                     recovery=None, day_km=None, room_km=None):
     """Evaluate EVERY readiness rule and return the STRICTEST outcome.
 
     REST beats MODIFY beats CAUTION beats GO; among MODIFYs the smallest
@@ -121,6 +125,8 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
     planning   : True for FUTURE days in a weekly plan — today's BB/HRV/RHR
                  say nothing about next Sunday, so only pain/taper rules apply.
     recovery   : post_race_recovery() tuple → quality/long become easy.
+    day_km, room_km : km planned today and km left under the weekly ACWR cap
+                 (coach_gate.week_state) → today is shortened or becomes rest.
 
     Returns dict: decision, reason, cap_km (None = no cap), others [str].
     """
@@ -131,8 +137,8 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
         # v1.8.1: strength used to check BB only — day 1 after a marathon, a
         # moderate knee, HRV crash or RHR +8 all still said "GO squat".
         why = []
-        if pain == "moderate":
-            why.append("🟡 เจ็บระดับ moderate — Mobility เท่านั้น")
+        if pain in ("moderate", "stop"):
+            why.append(f"🟡 เจ็บระดับ {pain} — Mobility เท่านั้น")
         if recovery and recovery[1] <= math.ceil(recovery[2] * STRENGTH_RECOVERY_FRACTION):
             why.append(f"🟡 ฟื้นหลังแข่ง {recovery[0]} วันที่ {recovery[1]} — Mobility เท่านั้น")
         if not planning:
@@ -160,10 +166,17 @@ def readiness_assess(bb, hrv_status, day_type, pain="none", taper_days=None,
                       f"(JD: easy 1 วันต่อ {JD_RECOVERY_KM_PER_DAY:g} km ที่แข่ง)"))
     if no_quality and is_q:
         votes.append(("MODIFY", EASY_CAP_KM, f"🟡 Taper T-{taper_days} — ช่วงท้าย taper: Quality → Easy"))
+    if pain == "stop":
+        votes.append(("REST", 0, "🔴 เจ็บถึงเกณฑ์หยุดวิ่ง — พักวิ่ง (elliptical ได้เฉพาะถ้าไม่เจ็บ)"))
     if pain in ("mild", "moderate") and is_hard:
-        votes.append(("MODIFY", EASY_CAP_KM if pain == "mild" else 5,
+        votes.append(("MODIFY", EASY_CAP_KM if pain == "mild" else _R["moderate_cap_km"],
                       f"🟡 มีอาการบาดเจ็บ ({pain}) — ลดระดับเป็น Easy Run เท่านั้น"))
     if not planning:
+        if room_km is not None and day_km and day_km > room_km:
+            if room_km < MIN_RUN_KM:
+                votes.append(("REST", 0, "🔴 ระยะสัปดาห์นี้เต็มเพดาน ACWR แล้ว — พักวิ่ง"))
+            else:
+                votes.append(("MODIFY", int(room_km), f"🟡 เหลือระยะใต้เพดาน ACWR อีก {room_km:g} km — วิ่งไม่เกินนี้"))
         if bb is None:
             votes.append(("CAUTION", None, "⚠️ ไม่พบข้อมูล Body Battery — ใช้ความรู้สึกตัวเองตัดสิน"))
         if rhr_d is not None:

@@ -273,9 +273,7 @@ def forecast_lookahead(race: str, race_time_str: str = "03:30",
 # ---------------------------------------------------------------------------
 # Format pace (seconds/km → MM:SS)
 # ---------------------------------------------------------------------------
-def fmt_pace(sec_per_km: float) -> str:
-    m, s = divmod(int(sec_per_km), 60)
-    return f"{m}:{s:02d}/km"
+from vdot_math import fmt_pace  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

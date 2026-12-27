@@ -92,7 +92,8 @@ def unit_p0_daily_and_session():
     # Injury Risk & ACWR (Gabbett 2016)
     check("injury_risk: ACWR_CAUTION == 1.3 (upper sweet spot)", ird.ACWR_CAUTION == 1.3)
     check("injury_risk: ACWR_DANGER == 1.5 (danger zone)", ird.ACWR_DANGER == 1.5)
-    check("injury_risk: MAX_RUN_STREAK == 4 days", ird.MAX_RUN_STREAK == 4)
+    check("injury_risk: run streak limit = planned running days per week",
+          ird.MAX_RUN_STREAK == (ird.ATHLETE.get("training_days_per_week") or ird.RULES["injury"]["default_run_days"]))
     check("injury_risk: RISK_LEVELS contains 4 tiers", len(ird.RISK_LEVELS) == 4)
 
     # Speed-to-pace inversion precision
@@ -503,7 +504,7 @@ def functional_tests():
 
     # Easy ceiling agreement across branches
     hrs = []
-    for scen in (["--week", "current"], ["--week", "current", "--bb", "35", "--pain", "mild"]):
+    for scen in (["--week", "next"], ["--week", "next", "--bb", "35", "--pain", "mild"]):
         rc, out = run_tool(["session_prescriber.py", *scen])
         hrs += [int(m) for m in re.findall(r"HR\s*<\s*(\d{3})", out)]
     bad = [h for h in hrs if h not in (e_ceiling, 140)]
@@ -663,8 +664,7 @@ def plausibility_tests():
     check("readiness: REST beats every MODIFY (HRV unbalanced + BB<30)", ra2["decision"] == "REST")
     import session_prescriber as _sp
     import training_planner as _tp
-    _long_wd = next(i for i, t in _tp.weekly_structure(2).items() if t == "long")
-    _sun = date(2027, 3, 8) + timedelta(days=_long_wd)   # the long-run day inside a training phase
+    _sun = plan_long_day()
     _ld = _sp.prescribe_day(_sun, bb=80, hrv="balanced", pain="none",
                             rhr=rb + 11, rhr_baseline=rb, live=True)
     check("readiness: MODIFY on a long-run day prints an easy run, not a long run",
@@ -731,7 +731,7 @@ def v171_tests():
               sp._active_taper(_d(2026, 1, 2))[1] == 9)
         # v1.8.7: race on a MONDAY (Dongtan 1 Mar 27) — Sunday long must not
         # be the day before the race; a long ≤3 days out becomes easy.
-        _sun = _d(2027, 7, 11)
+        _sun = plan_long_day()
         sp.RACE_DATES = [{"name": "Mon", "date": _sun + timedelta(days=1), "tier": "B", "taper_days": None}]
         _p = sp.prescribe_day(_sun, bb=90, hrv="balanced")
         check("pre-race: day before a Monday race is a shakeout, not the long run",
@@ -1122,8 +1122,6 @@ def v181_tests():
                                                                     "decoupling": 3})["grade"].startswith("C"))
     src_ird = (tools / "injury_risk_detector.py").read_text()
     check("P1 ACWR confidence uses full load history", "pmc_confidence(load_load_activities())" in src_ird)
-    import detect_session as ds
-    check("P1 detect_session matches canonical master types", "threshold" in ds.QUALITY_TYPES)
     src_tp = Path(tp.__file__).read_text()
     check("P1 build_chart uses week_plan", "wp         = week_plan(week_start, race_key, target_date)" in src_tp)
     src_ss = (tools / "season_summary.py").read_text()
@@ -1163,13 +1161,10 @@ def v181_tests():
           "reversed(snaps)" in (tools / "garmin_client.py").read_text())
 
     # P3
-    rpr = (tools / "run_post_run.sh").read_text()
-    check("P3 run_post_run.sh: bash 3.2 safe + one detect_session call",
-          "^^" not in rpr and rpr.count("detect_session.py") == 1
-          and subprocess.run(["/bin/bash", "-n", str(tools / "run_post_run.sh")]).returncode == 0)
-    check("P3 run_post_long.sh syncs first + strict mode",
-          "fetch_incremental.py" in (tools / "run_post_long.sh").read_text()
-          and "set -euo pipefail" in (tools / "run_post_long.sh").read_text())
+    for sh in ("run_post_run.sh", "run_morning.sh"):
+        check(f"P3 {sh}: thin wrapper of coach.py, valid bash",
+              "coach.py" in (tools / sh).read_text() and "fetch_" not in (tools / sh).read_text()
+              and subprocess.run(["/bin/bash", "-n", str(tools / sh)]).returncode == 0)
     check("P3 pre-push guards v1.8 personal files + runs unit tests",
           "training_plan.json" in (tools / "check_before_push.sh").read_text()
           and "tests.test_tools" in (tools / "check_before_push.sh").read_text())
@@ -1265,6 +1260,155 @@ def v19_tests():
             check(f"v1.9 nutrition uses the race's own temperature ({k})", bool(got) and float(got.group(1)) == float(want))
 
 
+def plan_long_day():
+    """A long-run day from whatever plan is loaded — fixed dates expire."""
+    from datetime import timedelta
+    import training_planner as tp
+    for p in tp.TRAINING_PHASES:
+        if p["phase"] in ("taper", "recovery"):
+            continue
+        for i in range((p["end"] - p["start"]).days + 1):
+            day = p["start"] + timedelta(days=i)
+            if tp.week_plan(day)["structure"].get(day.weekday()) == "long":
+                return day
+    raise AssertionError("plan has no long run")
+
+
+def v20_tests():
+    """One entry point, one rule file, one gate — and past failures as evals."""
+    import tempfile
+    from datetime import date, timedelta
+    import coach, coach_gate as cg, form_analysis as fa, form_tracker as ft, race_predictor as rp
+    import run_notes as rn, volume_history as vh, heat_acclimation as ha, race_scoreboard as sb
+    import post_session_analyzer as psa, training_planner as tp
+    from coach_rules import RULES
+    from readiness import readiness_assess
+    tools = Path(coach.__file__).parent
+    today, load = date.today(), RULES["load"]
+
+    # Routes
+    for name, r in coach.ROUTES.items():
+        names = [x["tool"] for x in r["steps"]]
+        check(f"v2 route {name}: tools exist, none runs twice",
+              all((tools / t).exists() for t in names) and len(set(names)) == len(names) and r.get("ask"))
+    post = coach.ROUTES["post"]["steps"]
+    picked = lambda tags: [x["tool"] for x in coach.pick(post[1:], tags)]
+    check("v2 post: easy run needs no extra tool", picked([]) == [])
+    check("v2 post: long run adds only the efficiency tool", picked(["long"]) == ["energy_efficiency_scorer.py"])
+    check("v2 post: quality adds estimate + table", picked(["quality"]) == ["race_predictor.py", "skill_sync.py"])
+    ttl = RULES["sync"]["ttl_minutes"] * 60
+    check("v2 sync: reuse fresh, renew stale, post always, offline never",
+          not coach.sync_needed(True, ttl - 1) and coach.sync_needed(True, ttl + 1) and coach.sync_needed(True, None)
+          and coach.sync_needed("always", 0) and not coach.sync_needed(False, None))
+    check("v2 session tags", psa.session_tags("Easy Run", 5) == [] and psa.session_tags("Easy Run", 20) == ["long"]
+          and psa.session_tags("Marathon Pace", 20) == ["quality", "long"])
+
+    # Pain
+    d = lambda n: (today - timedelta(days=n)).isoformat()
+    pain = lambda notes, status="none": cg.pain_now(today, notes, status)["level"]
+    check("v2 pain: no score → athlete.json", pain({}, "mild") == "mild")
+    check("v2 pain: 3/10 stops", pain({d(0): {"knee": 3}}) == "stop")
+    check("v2 pain: one good day does not clear it", pain({d(1): {"knee": 2}, d(0): {"knee": 0}}) == "mild"
+          and pain({d(0): {"knee": 0}}, "mild") == "mild")
+    check("v2 pain: enough zeros clear it",
+          pain({d(i): {"knee": 0} for i in range(RULES["pain"]["clear_zero_days"])}, "mild") == "none")
+    check("v2 pain: old scores expire", pain({d(RULES["pain"]["valid_days"] + 1): {"knee": 5}}) == "none")
+
+    # Load cap
+    monday = today - timedelta(days=today.weekday())
+    weeks = {monday - timedelta(weeks=i): 20.0 for i in range(1, 5)}
+    cap = vh.week_cap_km(monday, weeks)
+    check("v2 cap: at or under acwr_max", cap is not None and cap <= 20 * load["acwr_max"])
+    check("v2 cap: no history → no cap", vh.week_cap_km(monday, {}) is None)
+    over = tp.projected_acwr([(monday + timedelta(weeks=60 + i), 40, 0) for i in range(4)])
+    check("v2 projection returns a dict", isinstance(over, dict))
+    ra = lambda **k: readiness_assess(90, "balanced", "easy", k.pop("pain", "none"), 60, 48, 48, **k)
+    act = lambda x: str(x.get("action") or x.get("decision") or x)
+    check("v2 readiness: no room left → REST", "REST" in act(ra(day_km=8, room_km=0)))
+    check("v2 readiness: some room → shorter run", "MODIFY" in act(ra(day_km=8, room_km=5)))
+    check("v2 readiness: pain stop → REST", "REST" in act(ra(pain="stop", day_km=8, room_km=50)))
+
+    # Strides
+    lap = lambda s_, m: {"duration": s_, "distance": m, "maxHR": 170}
+    run = {"_activitySplits": {"lapDTOs": [lap(400, 1000)] * 3 + [lap(30, 110), lap(80, 190)] * 4}}
+    st = fa.detect_strides(run)
+    check("v2 strides: 4 found, slow laps ignored", st and len(st["reps"]) == 4 and st["start_s"] == 1200)
+    check("v2 strides: steady run has none", fa.detect_strides({"_activitySplits": {"lapDTOs": [lap(400, 1000)] * 5}}) is None)
+    data = {"metricDescriptors": [{"key": "directHeartRate", "metricsIndex": 0}, {"key": "sumDuration", "metricsIndex": 1}],
+            "activityDetailMetrics": [{"metrics": [140, 10]}, {"metrics": [180, 1250]}]}
+    check("v2 strides: block left out of the easy grade", fa.hr_outside(data, st["start_s"], st["end_s"]) == [140])
+
+    # Form: a slower month is not worse form
+    e_hi = ft.HR_ZONE_BOUNDS["Z1_E"][1]
+    mk = lambda n, kmh, cad: [{"date": d(40 - n), "hr": e_hi - 5, "kmh": kmh, "km": 6, "is_tm": True,
+                               "cadence": cad, "gct": 280, "vr": 9.5}]
+    slow = sum((mk(i, 11.0, 175) for i in range(6)), []) + sum((mk(10 + i, 8.0, 160) for i in range(4)), [])
+    check("v2 form: other speeds are not compared", not ft.like_for_like(slow)[0]["metrics"])
+    same = sum((mk(i, 8.0, 165) for i in range(6)), []) + sum((mk(10 + i, 8.0, 160) for i in range(4)), [])
+    m = ft.like_for_like(same)[0]["metrics"]
+    check("v2 form: real drop is reported, noise is not",
+          m["cadence"]["verdict"] == "worse" and m["gct"]["verdict"] == "same")
+
+    # Time trial read at face value
+    hi = rp.T_HR_HI
+    tt = {"laps": [{"role": "quality", "distance_km": 1.0, "duration_s": 300}] * 6, "quality_hr_avg": hi + 2}
+    v = rp.time_trial_vdot(tt)
+    check("v2 TT: VDOT = distance + time", v == round(rp.compute_vdot(6000, 30), 1))
+    check("v2 TT: easy laps, low HR or treadmill are not a TT",
+          rp.time_trial_vdot({**tt, "quality_hr_avg": hi - 10}) is None and rp.time_trial_vdot({**tt, "is_treadmill": True}) is None
+          and rp.time_trial_vdot({**tt, "laps": tt["laps"] + [{"role": "recovery", "duration_s": 60}]}) is None)
+
+    # Heat: one big day is not acclimation
+    orig = ha.load_heat_trimp
+    day = {"trimp": 900, "h_trimp": 990, "bonus": 90, "sessions": 2, "wbgt": 25, "mult": 1.1}
+    try:
+        ha.load_heat_trimp = lambda days=60: {d(0): dict(day)}
+        one = ha.analyze()["status"]
+        ha.load_heat_trimp = lambda days=60: {d(i): dict(day) for i in range(RULES["heat"]["sessions_good"])}
+        many = ha.analyze()["status"]
+    finally:
+        ha.load_heat_trimp = orig
+    check("v2 heat: exposure days decide", one.startswith("Minimal") and many.startswith("Well"))
+
+    # Notes + scoreboard
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "n.json"
+        rn.save_note(d(0), path=f, knee=1)
+        rn.save_note(d(0), path=f, belt_kmh=8.0)
+        check("v2 notes: second call keeps the first field", rn.load_notes(f)[d(0)] == {"knee": 1, "belt_kmh": 8.0})
+        try:
+            rn.save_note(d(0), path=f, knee=11); bad = False
+        except ValueError:
+            bad = True
+        check("v2 notes: score outside 0-10 refused", bad)
+    cp = lambda n, target: sb.checkpoint_rows({"checkpoints": [{"date": d(n), "what": "x", "metric": "vdot", "target": target}]}, today)[0]["status"]
+    check("v2 scoreboard: pass / missed / open", (cp(5, 1), cp(5, 99), cp(-5, 99)) == ("pass", "missed", "open"))
+    guard = (tools / "check_before_push.sh").read_text() + (tools.parent.parent / ".gitignore").read_text()
+    check("v2 run_notes.json stays private", guard.count("run_notes") >= 3)
+
+    # Rules live in one file: no tool re-types an ACWR limit
+    typed = [p.name for p in tools.glob("*.py")
+             if re.search(r"(?i)acwr[a-z_ ]*[<>=]+ *1\.[35]\b", re.sub(r"#.*|\"\"\"(?s:.*?)\"\"\"", "", p.read_text()))]
+    check("v2 ACWR limits only in coach_rules.json", not typed, str(typed))
+
+    # ARCHITECTURE.md must describe the code that exists
+    arch = (tools.parent.parent / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"`([a-z_0-9]+\.(?:py|sh))`", arch.split("## 5.")[1].split("นอก `tools/`")[0]))
+    real = {p.name for p in tools.iterdir() if p.suffix in (".py", ".sh")}
+    check("v2 ARCHITECTURE.md lists every tool, and only real ones", listed == real, str(listed ^ real))
+    table = arch.split("## 3.")[1].split("## 4.")[0]
+    rows = {m[0]: set(re.findall(r"`([a-z_0-9]+)`", m[1])) for m in re.findall(r"^\| `(\w+)` \|[^|]*\|(.*)\|$", table, re.M)}
+    check("v2 ARCHITECTURE.md routes match coach_rules.json",
+          rows == {k: {Path(x["tool"]).stem for x in r["steps"]} for k, r in coach.ROUTES.items()}, str(rows))
+
+    # Real plan, real history
+    rc, out = run_tool(["training_planner.py"])
+    check("v2 season plan has no week above the ACWR cap", rc == 0 and "สัปดาห์เกินเพดาน" not in out)
+    for args in (["race_scoreboard.py"], ["run_notes.py", "--list"], ["coach.py"], ["coach.py", "post", "--dry-run"], ["form_tracker.py"]):
+        rc, out = run_tool(args)
+        check(f"v2 flow: {' '.join(args)}", rc == 0, out[-200:])
+
+
 def main():
     _require_athlete_data()
     print("=" * 60)
@@ -1299,6 +1443,7 @@ def main():
     v18_tests()
     v181_tests()
     v19_tests()
+    v20_tests()
 
     passed = sum(1 for _, ok, _ in _RESULTS if ok)
     total  = len(_RESULTS)

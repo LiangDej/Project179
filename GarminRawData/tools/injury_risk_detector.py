@@ -5,12 +5,13 @@ injury_risk_detector.py — Early Injury Risk Warning System
 วิเคราะห์ trend ของ biomechanical + training load signals ย้อนหลัง 14 วัน
 เพื่อตรวจจับความเสี่ยงบาดเจ็บล่วงหน้า (จุดเฝ้าระวังส่วนตัว: athlete.json → injury_watch)
 
-Risk Signals:
-  1. GCT (Ground Contact Time) เพิ่มขึ้น >5% trend → ขาล้าสะสม, form เสีย
-  2. Cadence ลดลง >3% trend → ก้าวยาวขึ้น = impact สูงขึ้น
-  3. ATL spike: Training Load เพิ่ม >20% ใน 7 วัน → overtraining risk
-  4. Run streak >4 วันไม่มี rest day
-  5. Decoupling สูง >10% ต่อเนื่องใน 2 sessions
+Risk Signals (limits: coach_rules.json):
+  1. Pain now (coach_gate.pain_now: knee scores + athlete.json)
+  2. Run-km ACWR this week (coach_gate.week_state) — impact load on the legs
+  3. Load ACWR (EWMA hrTSS, runs + elliptical) — whole-body load
+  4. Run streak longer than the planned running days per week
+  5. Form worse than usual on comparable easy runs (form_tracker)
+  6. Decoupling สูงต่อเนื่องใน 2 sessions
 
 Usage:
     python3 injury_risk_detector.py              # วิเคราะห์ 14 วันล่าสุด
@@ -34,19 +35,19 @@ COACH_MCP = BASE_DIR.parent / "skills" / "garmin_coach_mcp"
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(COACH_MCP))
 
-from config import ATHLETE, BASELINES  # noqa: E402
+from config import ATHLETE  # noqa: E402
 INJURY_WATCH = ATHLETE.get("injury_watch") or []
 
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # Risk thresholds
-GCT_TREND_WARN    = 0.05   # GCT เพิ่ม >5% จาก baseline
-CADENCE_TREND_WARN = 0.03  # Cadence ลด >3% จาก baseline
-ACWR_CAUTION      = 1.3    # Acute:Chronic Workload Ratio — บนสุดของ sweet spot (Gabbett 2016)
-ACWR_DANGER       = 1.5    # ACWR > 1.5 = injury "danger zone" (Gabbett 2016, BJSM)
-DECOUPLE_HIGH     = 10.0   # Decoupling > 10% = signal
-MAX_RUN_STREAK    = 4      # วิ่งติดกัน > 4 วัน ไม่มี rest
+from coach_rules import RULES  # noqa: E402
+ACWR_CAUTION   = RULES["load"]["acwr_max"]      # บนสุดของ sweet spot (Gabbett 2016)
+ACWR_DANGER    = RULES["load"]["acwr_danger"]   # injury "danger zone" (Gabbett 2016, BJSM)
+DECOUPLE_HIGH  = RULES["injury"]["decouple_high_pct"]
+# The agreed week decides the streak: a fixed 4 flagged every normal 6-day week.
+MAX_RUN_STREAK = ATHLETE.get("training_days_per_week") or RULES["injury"]["default_run_days"]
 
 RISK_LEVELS = {0: "✅ LOW", 1: "🟡 MODERATE", 2: "🔴 HIGH", 3: "🚨 CRITICAL"}
 
@@ -90,65 +91,43 @@ def _load_quality_log(lookback_days: int) -> list[dict]:
     return sorted(result, key=lambda x: x["_date"])
 
 
-def _linear_trend(values: list[float]) -> float:
-    """Simple linear regression slope (% change per step) — returns slope/mean"""
-    n = len(values)
-    if n < 2:
-        return 0.0
-    mean_v = sum(values) / n
-    if mean_v == 0:
-        return 0.0
-    xs = list(range(n))
-    mean_x = (n - 1) / 2
-    num = sum((xs[i] - mean_x) * (values[i] - mean_v) for i in range(n))
-    den = sum((xs[i] - mean_x) ** 2 for i in range(n))
-    slope = num / den if den != 0 else 0.0
-    return slope / mean_v  # normalized slope (fraction per step)
-
-
 # ---------------------------------------------------------------------------
 # Risk checks
 # ---------------------------------------------------------------------------
-def _check_gct_trend(quality_sessions: list[dict]) -> dict | None:
-    """GCT เพิ่มขึ้น trend → ขาล้า / form เสีย"""
-    gct_vals = [s.get("avg_gct") or s.get("gct_avg")
-                for s in quality_sessions
-                if (s.get("avg_gct") or s.get("gct_avg"))]
-    if len(gct_vals) < 3:
+def _check_pain() -> dict | None:
+    """A sore knee is a risk even when every number looks fine — the detector
+    said LOW on 26-27 Dec 2026 while pain_status was "mild"."""
+    from coach_gate import pain_now
+    p = pain_now()
+    sev = {"none": 0, "mild": 1, "moderate": 2, "stop": 3}[p["level"]]
+    if not sev:
         return None
-
-    trend = _linear_trend(gct_vals)
-    if trend > GCT_TREND_WARN:
-        severity = 2 if trend > GCT_TREND_WARN * 2 else 1
-        return {
-            "signal":   "GCT Rising Trend",
-            "severity": severity,
-            "detail":   f"GCT เพิ่มขึ้น {trend*100:.1f}% ต่อ session "
-                        f"(last: {gct_vals[-1]:.0f}ms, baseline_max: {BASELINES['gct_max']}ms)",
-            "action":   f"ลด intensity ลง 1 session, เช็ก form — เน้น Cadence ≥ {BASELINES['cadence_min']} spm",
-        }
-    return None
+    return {"signal": f"Pain: {p['level']}", "severity": sev, "detail": p["why"],
+            "action": "งด quality/long/strides จนเจ็บ 0/10" if sev < 3 else "หยุดวิ่ง"}
 
 
-def _check_cadence_trend(quality_sessions: list[dict]) -> dict | None:
-    """Cadence ลดลง trend → ก้าวยาวขึ้น = impact เพิ่ม"""
-    cad_vals = [s.get("avg_cadence") or s.get("cadence_avg")
-                for s in quality_sessions
-                if (s.get("avg_cadence") or s.get("cadence_avg"))]
-    if len(cad_vals) < 3:
+def _check_run_load() -> dict | None:
+    """Run km only: elliptical keeps total load smooth and hid a 1.58 km spike."""
+    from coach_gate import week_state
+    w = week_state()
+    if w["level"] == "ok":
         return None
+    return {"signal": "Run km ACWR สูง", "severity": 2 if w["level"] == "danger" else 1,
+            "detail": f"ACWR {w['acwr']} — {w['done_km']} km เทียบเฉลี่ย {w['chronic_km']} km (เพดาน {w['cap_km']} km)",
+            "action": "ไม่ต้องเก็บระยะที่ขาด — สัปดาห์หน้ากลับมาอยู่ใต้เพดาน"}
 
-    trend = _linear_trend(cad_vals)
-    if trend < -CADENCE_TREND_WARN:
-        severity = 2 if trend < -CADENCE_TREND_WARN * 2 else 1
-        return {
-            "signal":   "Cadence Dropping Trend",
-            "severity": severity,
-            "detail":   f"Cadence ลดลง {abs(trend)*100:.1f}% ต่อ session "
-                        f"(last: {cad_vals[-1]:.0f} spm, min: {BASELINES['cadence_min']} spm)",
-            "action":   "เพิ่ม Strides ใน Easy Run — metronome app ช่วยได้",
-        }
-    return None
+
+def _check_form() -> dict | None:
+    """Form drop on COMPARABLE easy runs. The old GCT/cadence checks needed
+    3 quality sessions in 14 days and read keys the log never had → never fired."""
+    from form_tracker import load_activities, parse_runs, like_for_like
+    worse = [f"{g['venue']} {m['label']} {m['before']}→{m['now']}"
+             for g in like_for_like(parse_runs(load_activities(), 60)) for m in g["metrics"].values()
+             if m["verdict"] == "worse"]
+    if not worse:
+        return None
+    return {"signal": "Form แย่ลง", "severity": 1, "detail": "; ".join(worse),
+            "action": "ขาอาจล้า — เพิ่มวันพัก แล้วเช็กอีกครั้ง"}
 
 
 def _check_atl_spike(activities: list[dict]) -> dict | None:
@@ -194,10 +173,10 @@ def _check_atl_spike(activities: list[dict]) -> dict | None:
 
     severity = 2   # soft warning only (Impellizzeri 2020) — never CRITICAL by itself
     return {
-        "signal":   "Acute:Chronic Workload Ratio สูง",
+        "signal":   "Workload รวมสูง (วิ่ง + elliptical)",
         "severity": severity,
         "detail":   f"ACWR {acwr:.2f} (acute {atl:.0f} / chronic {ctl:.0f}, EWMA 7/28) — sweet spot 0.8–1.3",
-        "action":   "ACWR > 1.5 = danger zone (Gabbett 2016) — ลด load สัปดาห์หน้าให้ ACWR กลับ < 1.3",
+        "action":   f"ACWR > {ACWR_DANGER} = danger zone (Gabbett 2016) — ลด load ให้ ACWR กลับ < {ACWR_CAUTION}",
     }
 
 
@@ -256,8 +235,9 @@ def analyze(lookback_days: int) -> dict:
     risks: list[dict] = []
 
     checks = [
-        _check_gct_trend(quality_sessions),
-        _check_cadence_trend(quality_sessions),
+        _check_pain(),
+        _check_run_load(),
+        _check_form(),
         _check_atl_spike(activities),
         _check_run_streak(activities),
         _check_decoupling_trend(quality_sessions),
@@ -273,9 +253,11 @@ def analyze(lookback_days: int) -> dict:
     injury_sites = []
     for r in risks:
         sig = r["signal"]
-        if "GCT" in sig or "Cadence" in sig:
+        if "Pain" in sig:
+            injury_sites += [f"🩹 {w}" for w in INJURY_WATCH[:1]] or ["🩹 จุดที่เจ็บ"]
+        if "Form" in sig:
             injury_sites.append("⚠️  Form-related" + (f" — เฝ้าระวัง: {', '.join(INJURY_WATCH)}" if INJURY_WATCH else ""))
-        if "Workload" in sig or "Streak" in sig:
+        if "Workload" in sig or "Run km" in sig or "Streak" in sig:
             injury_sites.append("⚠️  Overuse (shin / IT band / Achilles)")
         if "Decoupling" in sig:
             injury_sites.append("⚠️  General fatigue — form เสียง่าย" + (f" ({INJURY_WATCH[0]})" if INJURY_WATCH else ""))
@@ -289,7 +271,7 @@ def analyze(lookback_days: int) -> dict:
         "risk_score":       overall_severity,
         "injury_sites":     list(set(injury_sites)),
         "risks":            risks,
-        "data_quality":     "limited — install Stryd for GCT/Cadence" if not quality_sessions else "ok",
+        "data_quality":     "ok" if activities else "no runs in window",
     }
 
 

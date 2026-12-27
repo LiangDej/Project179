@@ -36,11 +36,32 @@ else
   FAIL=1
 fi
 
+# ── 1b. Same suite the way CI sees it: tracked files + example data only ────
+# v1.9 and v1.9.1 passed here and failed on GitHub: one test only worked with
+# the personal training plan.
+CLEAN="$(mktemp -d)"
+git ls-files -co --exclude-standard -z | while IFS= read -r -d '' f; do
+  [ -f "$f" ] && mkdir -p "$CLEAN/$(dirname "$f")" && cp "$f" "$CLEAN/$f"
+done
+"$(bash "$TOOLS_DIR/get_python.sh")" "$CLEAN/GarminRawData/tests/make_fixtures.py" >/dev/null
+mkdir -p "$CLEAN/.venv/bin"
+printf '#!/bin/bash\nexec "%s" "$@"\n' "$(bash "$TOOLS_DIR/get_python.sh")" > "$CLEAN/.venv/bin/python3.13"
+chmod +x "$CLEAN/.venv/bin/python3.13"
+if (cd "$CLEAN" && .venv/bin/python3.13 GarminRawData/tests/test_suite.py > "$CLEAN/out.txt" 2>&1); then
+  echo "  ✅ Clean copy (example data, like CI) passed"
+else
+  echo "  ❌ Clean copy (like CI) FAILED:"
+  grep -E "RESULT|     - |Error" "$CLEAN/out.txt" | head
+  FAIL=1
+fi
+rm -rf "$CLEAN"
+
 # ── 2. Sensitive files must never be tracked ────────────────────────────────
 # Add new personal/secret paths here as the project grows — this list is the
 # single source for "what must stay out of git history."
 SENSITIVE_PATHS=(
   "GarminRawData/athlete.json"
+  "GarminRawData/run_notes.json"
   "GarminRawData/races.json"
   "GarminRawData/training_plan.json"
   "GarminRawData/cross_training_all.json"
@@ -70,7 +91,7 @@ done
 # Also catch anything currently staged (added/modified — NOT deleted; a
 # staged deletion is how we fix a past leak, not a new one) that matches
 # known secret patterns, even if not yet committed.
-STAGED_HITS="$(git diff --cached --name-status | grep -v '^D' | cut -f2- | grep -E 'lab_envs\.py|deploy_vm\.py|athlete\.json|races\.json|training_plan\.json|cross_training_all\.json|session_table\.md|\.env$|wellness/|wellness_partner/|VME-Training-Lab-Runbook\.md|PalatinoseLab/|investment-coach\.md' || true)"
+STAGED_HITS="$(git diff --cached --name-status | grep -v '^D' | cut -f2- | grep -E 'lab_envs\.py|deploy_vm\.py|athlete\.json|run_notes\.json|races\.json|training_plan\.json|cross_training_all\.json|session_table\.md|\.env$|wellness/|wellness_partner/|VME-Training-Lab-Runbook\.md|PalatinoseLab/|investment-coach\.md' || true)"
 if [ -n "$STAGED_HITS" ]; then
   echo "  ❌ STAGED (about to be committed) — sensitive files:"
   echo "$STAGED_HITS" | sed 's/^/       /'

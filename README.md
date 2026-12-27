@@ -3,7 +3,7 @@
 An AI running coach that connects to your Garmin data and coaches you using Jack Daniels' Running Formula. Talk to any AI agent — it reads your data, runs the analytics tools, and coaches you with real numbers.
 
 ![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)
-![Version](https://img.shields.io/badge/version-1.9.1-blue)
+![Version](https://img.shields.io/badge/version-2.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
@@ -121,6 +121,8 @@ agent จะเลือก tool ที่เหมาะสมเอง ดึ�
 
 ---
 
+> 🏗️ ระบบทำงานยังไง ไฟล์ไหนทำอะไร: [ARCHITECTURE.md](ARCHITECTURE.md)
+
 ## แนวคิดเบื้องหลัง (อ่าน 1 นาทีก่อนไปต่อ)
 
 Tool ด้านล่างมีศัพท์เทคนิคเยอะ — 4 คำนี้เข้าใจไว้ก่อนจะช่วยให้อ่านง่ายขึ้นมาก:
@@ -183,11 +185,11 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 
 ---
 
-**`detect_session.py`** — จำแนกประเภท session อัตโนมัติ
+**`coach.py`** — ทางเข้าเดียว: หนึ่งคำถาม = หนึ่งเส้นทาง
 
 | พูดว่า | ได้ |
 |---|---|
-| "วิ่งเมื่อกี้เป็น session ประเภทอะไร?" | E / M / T / I / R / Race พร้อม confidence score |
+| "daily brief" / "post run analyze" / "ตารางซ้อม" | sync ครั้งเดียว แล้วรันเฉพาะ tool ที่จำเป็น (รันเปล่าๆ เพื่อดูเมนู) |
 
 ---
 
@@ -386,14 +388,6 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 
 ---
 
-**`../backfill_session_metrics.py`** — backfill stamina + Body Battery ของ record เก่า (ตั้งแต่ v1.7 session_logger บันทึกถูกตั้งแต่แรก ไม่ต้อง patch หลังวิ่ง)
-
-| พูดว่า | ได้ |
-|---|---|
-| "Stamina data ใน log ยังไม่ครบ patch ให้หน่อย" | backfill stamina_drain_pct + BB ช่วงวิ่ง เข้า sessions เก่าที่ยังไม่มีข้อมูล |
-
----
-
 ### Infrastructure (agent ใช้เบื้องหลัง ไม่ต้องเรียกตรงๆ)
 
 | Tool | หน้าที่ |
@@ -401,6 +395,9 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 | `garmin_client.py` | Garmin Connect client + health cache (2h TTL) |
 | `activity_loader.py` | โหลด activity จาก file history + live overlay |
 | `race_registry.py` | อ่าน races.json → single source สำหรับทุก tool |
+| `coach_rules.json` + `coach_gate.py` | เกณฑ์ตัดสินใจทั้งหมด + สถานะเจ็บ/โหลดของสัปดาห์ (ที่เดียว) |
+| `race_scoreboard.py` | เป้าแข่ง, checkpoint, แผนเทียบจริง |
+| `run_notes.py` | คะแนนเจ็บ / ความเร็วลู่ / เจล ต่อวัน (gitignored) |
 | `vdot_math.py` | Jack Daniels VDOT formulas — ทุก tool import จากนี้ |
 | `treadmill_pace_model.py` | HR→pace interpolation สำหรับ treadmill |
 | `bangkok_climate.py` | อุณหภูมิเช้ากรุงเทพแยกตามเดือน |
@@ -417,7 +414,7 @@ Tool ด้านล่างมีศัพท์เทคนิคเยอะ
 ```
 
 **Protected files** (convention for AI coding assistants during a live coaching session — see [CLAUDE.md](CLAUDE.md) — human contributors should open a PR as normal):
-- `GarminRawData/tools/*.py` (all 33 tools)
+- `GarminRawData/tools/*.py` (every tool)
 - `skills/garmin_coach_mcp/config.py` + `db_helper.py`
 
 CI runs automatically on every push via GitHub Actions.

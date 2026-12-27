@@ -21,9 +21,7 @@ sys.path.insert(0, str(COACH_MCP))
 from config import ATHLETE, VDOT_PACES  # noqa: E402
 
 
-def fmt_pace(sec: float) -> str:
-    m, s = divmod(int(sec), 60)
-    return f"{m}:{s:02d}/km"
+from vdot_math import fmt_pace  # noqa: E402
 
 
 def main():
@@ -209,7 +207,7 @@ def main():
                        if s.get("stamina_drain_pct") is None and not s.get("stamina_unavailable"))
         print(f"   Patched : {patched}/{len(sessions)} sessions")
         if pending:
-            print(f"   Pending : {pending} sessions (old records — run `../backfill_session_metrics.py`)")
+            print(f"   Pending : {pending} sessions (old records without stamina data)")
         else:
             print("   ✅ All sessions accounted for")
     except Exception as e:

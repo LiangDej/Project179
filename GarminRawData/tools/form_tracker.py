@@ -27,8 +27,8 @@ SCIENTIFIC BASIS (verified sources)
    gct_max 275 ms (+20 TM). ใช้ thresholds เดียวกับ post_session_analyzer.
 
 DATA-ANALYTICS DISCIPLINE
-   - Trend = least-squares linear slope ต่อ 30 วัน + จำนวน n เสมอ
-     (ไม่สรุปจาก 1-2 จุด). Weekly bins ลด noise.
+   - เทียบเฉพาะ easy run สนามเดียวกัน ความเร็วใกล้กัน (v2.0) และการเปลี่ยน
+     ที่เล็กกว่า "meaningful" ใน coach_rules.json = noise ไม่ใช่แนวโน้ม.
    - Form→HR correlation = Pearson r แต่คุม confounder: ใช้เฉพาะ Easy run
      บนลู่ (treadmill = อุณหภูมิคุมได้) ในกรอบความเร็วแคบ. รายงาน n + ช่วง
      ความเร็ว + เตือนชัดว่า correlation ≠ causation. ถ้า n < 5 = "ข้อมูลไม่พอ".
@@ -49,7 +49,10 @@ BASE_DIR = Path(__file__).parent.parent
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
 from config import ATHLETE, BASELINES, ZONE_PCT, HR_ZONE_BOUNDS  # noqa: E402
 
-RUN_TYPES = {"running", "treadmill_running", "trail_running"}
+from activity_loader import RUN_TYPES  # noqa: E402
+from coach_rules import RULES  # noqa: E402
+
+RULE = RULES["form"]
 
 
 # ---------------------------------------------------------------------------
@@ -100,20 +103,6 @@ def parse_runs(acts, days):
 # ---------------------------------------------------------------------------
 # Stats helpers
 # ---------------------------------------------------------------------------
-def _linreg(xs, ys):
-    """Least-squares slope + intercept. Returns (slope, intercept) or None."""
-    n = len(xs)
-    if n < 3:
-        return None
-    mx = sum(xs) / n
-    my = sum(ys) / n
-    den = sum((x - mx) ** 2 for x in xs)
-    if den == 0:
-        return None
-    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den
-    return slope, my - slope * mx
-
-
 def _pearson(xs, ys):
     n = len(xs)
     if n < 3:
@@ -141,30 +130,64 @@ def _r_strength(r):
     return s
 
 
-def trend(runs, key, lower_is_better, unit, target=None):
-    pts = [(r, r[key]) for r in runs if r.get(key) is not None]
-    if len(pts) < 3:
-        return f"   {key:<9}: ข้อมูลไม่พอ (n={len(pts)})"
-    t0 = pts[0][0]["dt"]
-    xs = [(r["dt"] - t0).total_seconds() / 86400 for r, _ in pts]  # days
-    ys = [v for _, v in pts]
-    reg = _linreg(xs, ys)
-    n = len(pts)
-    first = sum(ys[:max(1, n // 3)]) / max(1, n // 3)
-    last = sum(ys[-max(1, n // 3):]) / max(1, n // 3)
-    if reg is None:
-        return f"   {key:<9}: n={n}  avg {sum(ys)/n:.1f}{unit}"
-    slope30 = reg[0] * 30  # change per 30 days
-    improving = (slope30 < 0) == lower_is_better
-    arrow = "↘" if slope30 < 0 else ("↗" if slope30 > 0 else "→")
-    verdict = "✅ ดีขึ้น" if improving and abs(slope30) > 0.05 else \
-              ("🔴 แย่ลง" if (not improving) and abs(slope30) > 0.05 else "→ คงที่")
-    tgt = ""
-    if target is not None:
-        hit = (last <= target) if lower_is_better else (last >= target)
-        tgt = f" | เป้า {target}{unit} {'✅' if hit else '❌'}"
-    return (f"   {key:<9}: n={n}  {first:.1f}{arrow}{last:.1f}{unit}  "
-            f"({slope30:+.2f}{unit}/30วัน)  {verdict}{tgt}")
+METRICS = {"cadence": ("Cadence", "spm", False), "gct": ("GCT", "ms", True), "vr": ("VR", "%", True)}
+
+
+def easy_runs(runs: list) -> list:
+    """Easy runs long enough to judge — races, TT and warm-up pieces are out."""
+    e_hi = HR_ZONE_BOUNDS["Z1_E"][1]
+    return [r for r in runs if r["hr"] and r["hr"] <= e_hi and r["kmh"] and r["km"] >= RULE["min_km"]]
+
+
+def like_for_like(runs: list) -> list[dict]:
+    """Recent easy runs against earlier ones at the SAME venue and SIMILAR speed.
+
+    Form follows speed: slower running alone means lower cadence and longer
+    ground contact. The old trend mixed marathons, races and slow treadmill
+    jogs, so a month of easy running read as "form getting worse"."""
+    out = []
+    for venue, tm in (("ลู่", True), ("outdoor", False)):
+        rs = [r for r in easy_runs(runs) if r["is_tm"] is tm]
+        recent = rs[-RULE["recent_runs"]:]
+        g = {"venue": venue, "n_now": len(recent), "n_before": 0, "kmh": None, "metrics": {}}
+        if recent:
+            mid = sorted(r["kmh"] for r in recent)[len(recent) // 2]
+            near = lambda r: abs(r["kmh"] - mid) <= RULE["speed_band_kmh"]
+            before = [r for r in rs[:-RULE["recent_runs"]] if near(r)]
+            recent = [r for r in recent if near(r)]
+            g.update(kmh=round(mid, 1), n_now=len(recent), n_before=len(before))
+            if min(len(recent), len(before)) >= RULE["min_runs"]:
+                for key, (label, unit, lower_better) in METRICS.items():
+                    a = [r[key] for r in before if r[key] is not None]
+                    b = [r[key] for r in recent if r[key] is not None]
+                    if not a or not b:
+                        continue
+                    a, b = sum(a) / len(a), sum(b) / len(b)
+                    change = b - a
+                    verdict = ("same" if abs(change) < RULE["meaningful"][key]
+                               else "better" if (change < 0) == lower_better else "worse")
+                    g["metrics"][key] = {"label": label, "unit": unit, "before": round(a, 1), "now": round(b, 1),
+                                         "change": round(change, 1), "verdict": verdict}
+        out.append(g)
+    return out
+
+
+VERDICT = {"better": "✅ ดีขึ้น", "worse": "🔴 แย่ลง", "same": "→ คงที่ (ต่างกันน้อยกว่าระดับที่มีความหมาย)"}
+
+
+def print_like_for_like(groups: list):
+    target = {"cadence": BASELINES["cadence_min"], "gct": BASELINES["gct_max"], "vr": BASELINES["vr_good"]}
+    print("\n📈 เทียบเหมือนกับเหมือน (easy เท่านั้น, สนามเดียวกัน, ความเร็วใกล้กัน)")
+    for g in groups:
+        if g["kmh"] is None:
+            print(f"   {g['venue']}: ไม่มี easy run ในช่วงนี้")
+            continue
+        print(f"   {g['venue']} ~{g['kmh']} km/h  (ล่าสุด {g['n_now']} ครั้ง เทียบก่อนหน้า {g['n_before']} ครั้ง)")
+        if not g["metrics"]:
+            print(f"      ข้อมูลยังไม่พอ — ต้องมีอย่างน้อย {RULE['min_runs']} ครั้งทั้งสองช่วง")
+        for k, m in g["metrics"].items():
+            print(f"      {m['label']:<8} {m['before']} → {m['now']} {m['unit']} ({m['change']:+})  {VERDICT[m['verdict']]}"
+                  f"  | เป้า {target[k]}")
 
 
 # ---------------------------------------------------------------------------
@@ -212,27 +235,13 @@ def form_hr_corr(runs, speed_lo, speed_hi):
 # ---------------------------------------------------------------------------
 # Weekly table
 # ---------------------------------------------------------------------------
-def weekly_table(runs):
-    from collections import defaultdict
-    wk = defaultdict(list)
-    for r in runs:
-        y, w, _ = r["dt"].isocalendar()
-        wk[(y, w)].append(r)
-    print(f"\n{'─'*60}")
-    print(f"📅 WEEKLY FORM (avg)")
-    print(f"   {'week':<12}{'runs':<6}{'cad':<8}{'VR':<8}{'GCT':<8}{'VO':<7}")
-    for key in sorted(wk.keys()):
-        rs = wk[key]
-        def avg(k):
-            vals = [x[k] for x in rs if x.get(k) is not None]
-            return sum(vals) / len(vals) if vals else None
-        c, v, g, o = avg("cadence"), avg("vr"), avg("gct"), avg("vo")
-        wklabel = f"{key[0]}-W{key[1]:02d}"
-        print(f"   {wklabel:<12}{len(rs):<6}"
-              f"{(f'{c:.0f}' if c else '-'):<8}"
-              f"{(f'{v:.1f}' if v else '-'):<8}"
-              f"{(f'{g:.0f}' if g else '-'):<8}"
-              f"{(f'{o:.1f}' if o else '-'):<7}")
+def run_table(runs: list, last: int = 12):
+    """Recent easy runs one by one, so the coach can quote real numbers."""
+    print(f"\n{'─'*60}\n📅 EASY RUNS ล่าสุด")
+    print(f"   {'date':<11} {'ที่':<8} {'km/h':>5} {'HR':>4} {'cad':>5} {'GCT':>5} {'VR':>5}")
+    for r in easy_runs(runs)[-last:]:
+        print(f"   {r['date']:<11} {'ลู่' if r['is_tm'] else 'outdoor':<8} {r['kmh']:>5.1f} {r['hr']:>4.0f} "
+              f"{r['cadence'] or 0:>5.0f} {r['gct'] or 0:>5.0f} {r['vr'] or 0:>5.1f}")
 
 
 def main():
@@ -254,14 +263,8 @@ def main():
         print("❌ ข้อมูลไม่พอ (ต้องมีอย่างน้อย 3 runs ที่มี running dynamics)")
         return
 
-    print(f"\n📈 TRENDS (least-squares, ต่อ 30 วัน)")
-    print(trend(runs, "cadence", lower_is_better=False, unit="", target=BASELINES["cadence_min"]))
-    print(trend(runs, "vr", lower_is_better=True, unit="%", target=BASELINES["vr_good"]))
-    print(trend(runs, "gct", lower_is_better=True, unit="ms", target=BASELINES["gct_max"]))
-    print(trend(runs, "vo", lower_is_better=True, unit="mm"))
-    print(trend(runs, "stride", lower_is_better=False, unit="cm"))
-
-    weekly_table(runs)
+    print_like_for_like(like_for_like(runs))
+    run_table(runs)
     form_hr_corr(runs, args.easy_speed[0], args.easy_speed[1])
     print(f"\n{'='*60}")
 

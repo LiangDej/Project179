@@ -36,6 +36,7 @@ sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
 sys.path.insert(0, str(Path(__file__).parent))
 from config import ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS  # noqa: E402
 from vdot_math import compute_vdot, predict_race_time    # noqa: E402
+from coach_rules import RULES                            # noqa: E402
 
 RHR = ATHLETE["rhr"]
 MHR = ATHLETE["mhr"]
@@ -204,20 +205,34 @@ def estimate_vdot_from_session(s: dict, quality_hr_avg: float | None = None) -> 
     return None
 
 
+def time_trial_vdot(m: dict) -> float | None:
+    """VDOT of one unbroken outdoor block run at or above LTHR, else None.
+
+    That is a performance: distance and time say it directly. The 22 Dec 2026
+    TT was read as "Interval" and got the +15 s/km rest-between-reps penalty."""
+    laps = m.get("laps") or []
+    if m.get("is_treadmill") or not laps or any(l.get("role") != "quality" for l in laps):
+        return None
+    dur = sum(l.get("duration_s") or 0 for l in laps)
+    if dur < RULES["time_trial"]["min_minutes"] * 60 or (m.get("quality_hr_avg") or 0) < T_HR_HI:
+        return None
+    v = compute_vdot(sum(l.get("distance_km") or 0 for l in laps) * 1000, dur / 60, min_dist_m=3000)
+    return round(v, 1) if v else None
+
+
+def _master_index() -> dict:
+    if not MASTER_PATH.exists():
+        return {}
+    with open(MASTER_PATH, encoding="utf-8") as f:
+        return {s["activity_id"]: s for s in json.load(f).get("sessions", []) if s.get("activity_id")}
+
+
 def load_quality_hr_index() -> dict:
     """Load quality_hr_avg per activity_id from sessions_master.json.
     Returns {activity_id: quality_hr_avg} for fast lookup.
     Falls back to empty dict if file missing.
     """
-    if not MASTER_PATH.exists():
-        return {}
-    with open(MASTER_PATH) as f:
-        master = json.load(f)
-    return {
-        s["activity_id"]: s["quality_hr_avg"]
-        for s in master.get("sessions", [])
-        if s.get("activity_id") and s.get("quality_hr_avg")
-    }
+    return {aid: s["quality_hr_avg"] for aid, s in _master_index().items() if s.get("quality_hr_avg")}
 
 
 def load_session_log():
@@ -236,6 +251,7 @@ def estimate_current_vdot(sessions: list, n_recent: int = 5) -> tuple:
     Returns (estimated_vdot, list_of_used_sessions).
     """
     quality_hr_idx = load_quality_hr_index()   # {activity_id: quality_hr_avg}
+    master = _master_index()
 
     quality_types = {"Threshold (T)", "Interval (I)", "Repetition (R)"}
     quality_sessions = [s for s in sessions if s.get("session_type") in quality_types]
@@ -248,6 +264,10 @@ def estimate_current_vdot(sessions: list, n_recent: int = 5) -> tuple:
     for s in recent:
         aid = s.get("activity_id")
         q_hr = quality_hr_idx.get(aid) if aid else None
+        tt = time_trial_vdot(master.get(aid, {}))
+        if tt:
+            estimates.append((s["date"], "Time Trial", tt, q_hr))
+            continue
         # Warn if quality_hr_avg missing → fallback to full-session avg_hr (includes WU/CD)
         # interval sessions are estimated from pace, not HR → no HR warning
         if q_hr is None and s.get("avg_hr") and "interval" not in (s.get("session_type") or "").lower():
@@ -336,8 +356,8 @@ def find_breakthroughs(sessions: list, weeks: int = BREAKTHROUGH_WEEKS) -> list:
         if s.get("date", "") < cutoff or s.get("is_treadmill"):
             continue
         m = master.get(int(s["activity_id"])) if s.get("activity_id") else None
-        if not m:
-            continue
+        if not m or time_trial_vdot(m):
+            continue                       # a TT is already in the estimate, at face value
         q_laps = [l for l in (m.get("laps") or []) if l.get("role") == "quality"]
         dist_km = sum(l.get("distance_km", 0) for l in q_laps)
         dur_s = sum(l.get("duration_s", 0) for l in q_laps)

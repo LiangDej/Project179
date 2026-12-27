@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""
+race_scoreboard.py — one page: is the race goal still alive?
+
+    python3 race_scoreboard.py [--race KEY] [--json]
+
+Goal tiers, what each demands, checkpoints with a pass/fail, and plan vs actual.
+Everything comes from data: races.json (goal_tiers, checkpoints), athlete.json,
+training_plan.json and the synced runs. Checkpoint format in races.json:
+    "checkpoints": [{"date": "YYYY-MM-DD", "what": "...", "metric": "vdot|long_km|week_km", "target": N}]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import date, timedelta
+
+from coach_gate import pain_now, week_state
+from coach_rules import RULES
+from config import ATHLETE
+from race_predictor import fm_goal_requirements, fmt_time
+from race_registry import active_race_key, get_race, race_choices
+from training_planner import week_plan
+from vdot_math import compute_vdot, predict_race_time
+from volume_history import run_km_by_week, runs_between
+
+FULL_KM = 42.0      # personal endurance factor applies from the marathon up
+
+
+def goal_rows(race: dict) -> list[dict]:
+    """Per goal tier: time, VDOT needed, predicted time now, met or not."""
+    vdot, km = ATHLETE["vdot"], race["dist_km"]
+    factor = (ATHLETE.get("fm_endurance_factor") or 1.0) if km >= FULL_KM else 1.0
+    now = predict_race_time(vdot, km * 1000) * factor
+    out = []
+    for key, goal in (race.get("goal_tiers") or {"A": race.get("goal_min")}).items():
+        if not goal:
+            continue
+        row = {"tier": key, "goal_min": goal, "goal": fmt_time(goal), "now": fmt_time(now), "met": now <= goal}
+        if km >= FULL_KM:
+            req = fm_goal_requirements(goal, vdot, factor)
+            row.update(vdot_needed=req["vdot_needed"], factor_now=factor,
+                       factor_needed=req["factor_needed_at_current_vdot"])
+        else:
+            row["vdot_needed"] = round(compute_vdot(km * 1000, goal), 1)
+        out.append(row)
+    return out
+
+
+def measure(metric: str, day: date, today: date) -> float | None:
+    """Best value reached so far inside the window that ends at the checkpoint."""
+    if metric == "vdot":
+        return ATHLETE["vdot"]
+    first, last = day - timedelta(days=RULES["scoreboard"]["window_days"]), min(day, today)
+    if first > today:
+        return None                      # window not open yet: no number beats a misleading 0
+    if metric == "long_km":
+        return round(max((km for _, km in runs_between(first, last)), default=0.0), 1)
+    if metric == "week_km":
+        return round(max((km for monday, km in run_km_by_week().items() if first <= monday <= last), default=0.0), 1)
+    raise ValueError(f"unknown checkpoint metric: {metric}")
+
+
+def checkpoint_rows(race: dict, today: date) -> list[dict]:
+    out = []
+    for c in sorted(race.get("checkpoints") or [], key=lambda c: c["date"]):
+        day = date.fromisoformat(c["date"])
+        now = measure(c["metric"], day, today)
+        status = "pass" if now is not None and now >= c["target"] else "missed" if day < today else "open"
+        out.append({**c, "now": now, "days": (day - today).days, "status": status})
+    return out
+
+
+def plan_vs_actual(today: date, weeks: int = 4) -> list[dict]:
+    monday, ran = today - timedelta(days=today.weekday()), run_km_by_week()
+    days = [monday - timedelta(weeks=i) for i in range(weeks, 0, -1)]
+    return [{"week": d.isoformat(), "plan": week_plan(d)["km_target"], "actual": round(ran.get(d, 0.0), 1)} for d in days]
+
+
+def build(key: str, today: date | None = None) -> dict:
+    today, race = today or date.today(), get_race(key)
+    return {"race": race["name"], "date": race["date"],
+            "days_left": (date.fromisoformat(race["date"]) - today).days, "vdot": ATHLETE["vdot"],
+            "goals": goal_rows(race), "checkpoints": checkpoint_rows(race, today),
+            "weeks": plan_vs_actual(today), "load": week_state(today), "pain": pain_now(today)}
+
+
+def show(b: dict) -> None:
+    mark = {"pass": "✅ ผ่าน", "missed": "❌ ไม่ผ่าน", "open": "⏳ ยังไม่ถึง"}
+    print(f"\n🏁 {b['race']} — {b['date']} (อีก {b['days_left']} วัน) | VDOT {b['vdot']}")
+    print("\n🎯 เป้า")
+    for g in b["goals"]:
+        extra = (f" หรือ endurance factor ≤ {g['factor_needed']} (ตอนนี้ {g['factor_now']})"
+                 if "factor_needed" in g and not g["met"] else "")
+        print(f"   {g['tier']}  {g['goal']:<8} คาดตอนนี้ {g['now']}  {'✅' if g['met'] else '⏳'}  ต้องการ VDOT {g['vdot_needed']}{extra}")
+    print("\n🚦 Checkpoints")
+    for c in b["checkpoints"]:
+        print(f"   {c['date']}  {c['what']:<34} เป้า {c['target']:g}  ตอนนี้ {'—' if c['now'] is None else format(c['now'], 'g')}  {mark[c['status']]}")
+    if not b["checkpoints"]:
+        print("   (ยังไม่มีใน races.json)")
+    print("\n📊 แผน vs จริง (km)")
+    for w in b["weeks"]:
+        print(f"   {w['week']}  {w['plan']:>3} → {w['actual']:g}")
+    load = b["load"]
+    print(f"\n🛡️  สัปดาห์นี้ {load['done_km']} km | ACWR {load['acwr'] or '—'} (เพดาน {RULES['load']['acwr_max']}) | "
+          f"เจ็บ: {b['pain']['level']} ({b['pain']['why']})")
+
+
+def main():
+    p = argparse.ArgumentParser(description="Race goal scoreboard")
+    p.add_argument("--race", choices=race_choices(), default=active_race_key())
+    p.add_argument("--json", action="store_true")
+    a = p.parse_args()
+    b = build(a.race)
+    print(json.dumps(b, ensure_ascii=False, indent=2)) if a.json else show(b)
+
+
+if __name__ == "__main__":
+    main()

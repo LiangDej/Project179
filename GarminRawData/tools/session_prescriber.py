@@ -39,7 +39,8 @@ from config import (ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS,  # noqa: E402
 from jd_rules import render_quality, render_long, long_m_finish, fmt_pace  # noqa: E402
 from readiness import (TAPER_PROFILES, taper_profile,  # noqa: E402,F401
                        active_races, active_taper, readiness_assess, post_race_recovery)
-from training_planner import week_plan  # noqa: E402
+from training_planner import week_plan, WU_CD_KM  # noqa: E402
+from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
 
 # Races: races.json via race_registry — no fallback race (v1.8: the old
 # fallback pointed at Bangsaen42 15 Nov 2026 and would taper a dead race).
@@ -98,16 +99,32 @@ def _get_health_from_cache() -> dict:
     return {}
 
 
+def _done_by_day(first: date, last: date) -> dict:
+    """{date: ["10.1 km · HR 150", …]} from synced runs + cross-training."""
+    from activity_loader import load_load_activities, _type, RUN_TYPES
+    out: dict = {}
+    for a in sorted(load_load_activities(allow_live=False), key=lambda a: a.get("startTimeLocal", "")):
+        d = (a.get("startTimeLocal") or "")[:10]
+        if first.isoformat() <= d <= last.isoformat():
+            what = (f"วิ่ง {(a.get('distance') or 0) / 1000:.1f} km" if _type(a) in RUN_TYPES
+                    else f"{_type(a)} {(a.get('duration') or 0) / 60:.0f} นาที")
+            hr = f" · HR {a['averageHR']:.0f}" if a.get("averageHR") else ""
+            out.setdefault(d, []).append(what + hr)
+    return out
+
+
 def _easy_text(km: float, e_ceil: int) -> str:
     e = VDOT_PACES["E"]
     return f"Easy {km:g}km | Pace {fmt_pace(e[0])}–{fmt_pace(e[1])}/km | HR < {e_ceil}"
 
 
 def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str = "unknown",
-                  pain: str = "none", rhr=None, rhr_baseline=None, live: bool = False) -> dict:
+                  pain: str = "none", rhr=None, rhr_baseline=None, live: bool = False,
+                  room_km: float | None = None) -> dict:
     """The ONE day prescription (weekly plan AND daily brief use it).
 
     wi    : week_plan() of the week (phase, volume, JD-capped long/quality).
+    room_km : km left under the weekly ACWR cap (coach_gate.week_state), today only.
     live  : True only for TODAY — today's BB/HRV/RHR then vote; future days
             are planned from pain + taper rules alone.
     """
@@ -129,11 +146,16 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
     t_name, t_days, tp = _active_taper(target_date)
     in_taper = t_days is not None
     no_q = in_taper and t_days <= tp["no_quality"]
+    presc = wi["prescription"]
+    day_km = {"long": wi["long_km"]}.get(day_type, wi["easy_km"])
+    if day_type in ("quality1", "quality2"):
+        q = presc.get(day_type) or {}
+        day_km = (q.get("quality_km") or 0) + WU_CD_KM if q.get("quality_km") else (q.get("spec") or {}).get("km", day_km)
     ra = readiness_assess(bb, hrv, day_type, pain, t_days, rhr, rhr_baseline,
+                          day_km=day_km, room_km=room_km,
                           no_quality=no_q, planning=not live,
                           recovery=post_race_recovery(target_date, ALL_RACES))
     s = {**base, "decision": ra["decision"], "reason": ra["reason"], "others": ra["others"]}
-    presc = wi["prescription"]
     weekly = wi["km_target"]
     cut = 0.0
     # Taper cut only when the race window sits inside a TRAINING phase; a
@@ -177,6 +199,9 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
                  nutrition=DAY_NUTRITION[day_type if r["type"] != "easy" else "easy"])
     elif day_type == "easy":
         s.update(label="🟢 Easy Run", workout=_easy_text(easy_km, e_ceil),
+                 spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
+    elif day_type == "easy+strides" and pain != "none":
+        s.update(label="🟢 Easy Run (งด strides จนเข่า 0)", workout=_easy_text(easy_km, e_ceil),
                  spec={"type": "easy", "km": easy_km}, nutrition=DAY_NUTRITION["easy"])
     elif day_type == "easy+strides":
         r = render_quality({"type": "E+strides", "km": easy_km, "strides": DEFAULT_STRIDES},
@@ -234,7 +259,7 @@ def prescribe_day(target_date: date, wi: dict | None = None, bb=None, hrv: str =
 def generate_week_plan(week: str, bb: int | None, hrv: str,
                        pain: str, verbose: bool = False,
                        target_monday: date | None = None,
-                       rhr=None, rhr_baseline=None) -> dict:
+                       rhr=None, rhr_baseline=None, room_km=None) -> dict:
     today = date.today()
     if target_monday is not None:
         monday = target_monday
@@ -255,7 +280,12 @@ def generate_week_plan(week: str, bb: int | None, hrv: str,
             break
 
     sessions = [prescribe_day(monday + timedelta(days=d), wi, bb, hrv, pain, rhr, rhr_baseline,
-                              live=(monday + timedelta(days=d) == today)) for d in range(7)]
+                              live=(monday + timedelta(days=d) == today),
+                              room_km=room_km if monday + timedelta(days=d) == today else None) for d in range(7)]
+    done = _done_by_day(monday, min(sunday, today))
+    for s in sessions:                       # what happened beats what was planned
+        if s["date"] in done or s["date"] < today.isoformat():
+            s["actual"] = done.get(s["date"], [])
 
     return {
         "generated_for": f"{monday.isoformat()} – {sunday.isoformat()}",
@@ -278,6 +308,7 @@ def generate_week_plan(week: str, bb: int | None, hrv: str,
             "race_name":    wi.get("race_name"),
             "long_run_km":  wi["long_km"],
             "long_capped":  wi.get("long_capped"),
+            "load_capped":  wi.get("load_capped"),
         },
         "sessions": sessions,
     }
@@ -300,6 +331,8 @@ def print_plan(plan: dict):
               f"| Long {s.get('long_run_km','?')}km{' (JD cap)' if s.get('long_capped') else ''}"
               f"{deload_tag}{race_tag}")
 
+    if s.get("load_capped"):
+        print(f"   🛡️  {s['load_capped']}")
     if plan['taper']['active']:
         print(f"   ⚡ TAPER: T-{plan['taper']['days_to_race']} ก่อน {plan['taper']['race_name']}")
     r = plan['readiness']
@@ -309,6 +342,9 @@ def print_plan(plan: dict):
 
     for s in plan['sessions']:
         print(f"\n📌 {s['date']} ({s['weekday']})")
+        if "actual" in s:
+            print("   ✅ ทำจริง: " + " + ".join(s["actual"]) if s["actual"] else "   ▫️ ไม่มีกิจกรรม")
+            continue
         print(f"   {s.get('label', s['type'])}")
         if s.get('workout'):
             print(f"   🏃 {s['workout']}")
@@ -326,7 +362,7 @@ def print_plan(plan: dict):
     pain = plan['readiness'].get('pain', 'none')
     if pain and pain != "none":
         print(f"\n{'='*57}")
-        print(f"⚕️  Injury Check ทุกวัน: pain_status = {pain} (athlete.json) — เช็คจุดที่เจ็บก่อนวิ่งทุกครั้ง")
+        print(f"⚕️  Injury Check ทุกวัน: {pain} — เช็คจุดที่เจ็บก่อนวิ่งทุกครั้ง แล้วบันทึกคะแนน (coach.py note --knee N)")
         print(f"{'='*57}\n")
 
 
@@ -338,9 +374,8 @@ def main():
     parser.add_argument("--hrv",   default="unknown",
                         choices=["balanced", "unbalanced", "high", "unknown"],
                         help="HRV status วันนี้")
-    parser.add_argument("--pain",  default=ATHLETE.get("pain_status", "none"),
-                        choices=["none", "mild", "moderate"],
-                        help="Pain level — defaults to athlete.json → pain_status")
+    parser.add_argument("--pain",  default=None, choices=PAIN_ORDER,
+                        help="Pain level — default = coach_gate.pain_now()")
     parser.add_argument("--json",  action="store_true", help="Output JSON")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
@@ -369,7 +404,8 @@ def main():
         rhr_b = _rhr_baseline() or ATHLETE.get("rhr")
     except Exception:
         pass
-    plan = generate_week_plan(args.week, bb, hrv, args.pain, args.verbose, rhr=rhr, rhr_baseline=rhr_b)
+    plan = generate_week_plan(args.week, bb, hrv, args.pain or pain_now()["level"], args.verbose,
+                              rhr=rhr, rhr_baseline=rhr_b, room_km=week_state()["room_km"])
 
     if args.json:
         print(json.dumps(plan, ensure_ascii=False, indent=2))

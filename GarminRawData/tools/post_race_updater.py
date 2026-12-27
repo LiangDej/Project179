@@ -100,9 +100,7 @@ def compute_vdot(dist_m: float, duration_s: float) -> float:
     return round(result, 1) if result else 0.0
 
 
-def fmt_pace(sec: int) -> str:
-    m, s_ = divmod(int(sec), 60)
-    return f"{m}:{s_:02d}/km"
+from vdot_math import fmt_pace  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

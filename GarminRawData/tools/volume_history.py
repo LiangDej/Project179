@@ -30,11 +30,13 @@ sys.path.insert(0, str(TOOLS_DIR.parent.parent / "skills" / "garmin_coach_mcp"))
 from config import HR_ZONE_BOUNDS  # noqa: E402
 from activity_loader import load_activities_merged, load_cross_training, _type  # noqa: E402
 
-ACWR_HIGH = 1.3            # Gabbett "sweet spot" upper bound
-ACWR_PREV_WEEKS = 4
+from coach_rules import RULES  # noqa: E402
+
+ACWR_HIGH = RULES["load"]["acwr_max"]
+ACWR_PREV_WEEKS = RULES["load"]["prev_weeks"]
 TM_MIN_MINUTES = 20        # shorter treadmill pieces are WU/CD fragments
 STEADY_MAX_OVER_AVG = 1.12  # max speed ≤ 12 % above average → steady run
-ACWR_MIN_CHRONIC_KM = 5.0  # ACWR undefined below this chronic base
+ACWR_MIN_CHRONIC_KM = RULES["load"]["min_chronic_km"]  # ACWR undefined below this chronic base
 
 
 def _d(a: dict) -> date:
@@ -52,6 +54,32 @@ def _is_race(a: dict) -> bool:
 def _runs(allow_live: bool) -> list:
     return sorted((a for a in load_activities_merged(allow_live=allow_live) if a.get("startTimeLocal")),
                   key=lambda a: a["startTimeLocal"])
+
+
+# ---------------------------------------------------------------------------
+# Weekly run-km cap (v2.0) — ONE ACWR rule for the plan, brief, report and risk
+# ---------------------------------------------------------------------------
+def runs_between(first: date, last: date) -> list:
+    return [(_d(a), _km(a)) for a in _runs(False) if first <= _d(a) <= last]
+
+
+def run_km_by_week() -> dict:
+    """{Monday: run km} from the synced file (the router syncs first)."""
+    out = defaultdict(float)
+    for a in _runs(False):
+        out[_d(a) - timedelta(days=_d(a).weekday())] += _km(a)
+    return dict(out)
+
+
+def chronic_km(monday: date, weeks: dict) -> float:
+    return sum(weeks.get(monday - timedelta(weeks=k), 0.0) for k in range(1, ACWR_PREV_WEEKS + 1)) / ACWR_PREV_WEEKS
+
+
+def week_cap_km(monday: date, weeks: dict) -> int | None:
+    """Most run km this week may hold. None = not enough history to judge."""
+    if not weeks or min(weeks) > monday - timedelta(weeks=ACWR_PREV_WEEKS):
+        return None
+    return max(RULES["load"]["return_week_km"], int(chronic_km(monday, weeks) * ACWR_HIGH))
 
 
 def _hr_wavg(acts: list):

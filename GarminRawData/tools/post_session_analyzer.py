@@ -30,6 +30,9 @@ load_dotenv(dotenv_path=SECURE_ENV)
 # Import athlete constants from single source of truth
 sys.path.append(str(BASE_DIR.parent / "skills" / "garmin_coach_mcp"))
 from config import ATHLETE, HR_ZONES, BASELINES, ZONE_PCT  # noqa: E402
+from coach_rules import RULES  # noqa: E402
+from form_analysis import detect_strides, hr_outside  # noqa: E402
+from run_notes import note_for  # noqa: E402
 
 ZONE_LABELS = ["Z1(Easy)", "Z2(M)", "Z3(T)", "Z4(I)", "Z5(R)"]
 ZONES = HR_ZONES  # alias for compatibility
@@ -210,6 +213,22 @@ def calculate_decoupling(metrics, hr_idx, dist_idx, speed_idx):
     return dc, hr1, hr2
 
 
+def _zone_pct(hrs: list) -> list:
+    counts = [0] * 5
+    for h in hrs:
+        for i, (_, lo, hi) in enumerate(ZONES):
+            if lo <= h < hi or (i == len(ZONES) - 1 and h >= lo):   # ≥ MHR → Z5, not dropped
+                counts[i] += 1
+                break
+    return [round(c / (len(hrs) or 1) * 100, 1) for c in counts]
+
+
+def session_tags(session_type: str, km: float) -> list:
+    """The one place a run is classed: any of "quality", "long" (or neither).
+    Replaces detect_session.py, which used other criteria and could disagree."""
+    return (["quality"] if session_type != "Easy Run" else []) + (["long"] if km >= RULES["session"]["long_km"] else [])
+
+
 def analyze(data):
     desc = {d["key"]: d["metricsIndex"] for d in data.get("metricDescriptors", [])}
     metrics = [m.get("metrics", []) for m in data.get("activityDetailMetrics", [])]
@@ -270,8 +289,8 @@ def analyze(data):
     vrs = [get_val(p, vr_idx) for p in active if get_val(p, vr_idx)]
     avg_vr = round(sum(vrs) / len(vrs), 1) if vrs else None
 
-    strides = [get_val(p, stride_idx) for p in active if get_val(p, stride_idx)]
-    avg_stride = round(sum(strides) / len(strides) / 100, 2) if strides else None
+    lens = [get_val(p, stride_idx) for p in active if get_val(p, stride_idx)]
+    avg_stride = round(sum(lens) / len(lens) / 100, 2) if lens else None
 
     pows = [get_val(p, pow_idx) for p in active if get_val(p, pow_idx) and get_val(p, pow_idx) > 50]
     avg_pow = int(sum(pows) / len(pows)) if pows else 0
@@ -283,14 +302,7 @@ def analyze(data):
     dur_raw = get_val(metrics[-1], elapsed_idx) if metrics and elapsed_idx is not None else 0
     dur_sec = int(dur_raw) if dur_raw else 0
 
-    zone_counts = [0] * 5
-    for h in hrs:
-        for i, (_, lo, hi) in enumerate(ZONES):
-            if lo <= h < hi or (i == len(ZONES) - 1 and h >= lo):   # ≥ MHR → Z5, not dropped
-                zone_counts[i] += 1
-                break
-    total = len(hrs) or 1
-    zone_pct = [round(c / total * 100, 1) for c in zone_counts]
+    zone_pct = _zone_pct(hrs)
 
     dc, hr1, hr2 = calculate_decoupling(metrics, hr_idx, dist_idx, speed_idx)
 
@@ -347,6 +359,9 @@ def analyze(data):
     if _tag_match:
         session_type = _zone_to_type[_tag_match.group(1)]
 
+    strides = detect_strides(data) if session_type == "Easy Run" else None
+    easy_hrs = hr_outside(data, strides["start_s"], strides["end_s"]) if strides else []
+
     # --- Garmin-native assessment (Plan A Tier 1) ---
     # Fields live in 3 places depending on which API returned them:
     #   1. _activitySummary top-level
@@ -388,6 +403,9 @@ def analyze(data):
     return {
         "session_type": session_type,
         "form_scope": form_scope,
+        "strides": strides,
+        "easy_zone_pct": _zone_pct(easy_hrs) if easy_hrs else None,
+        "easy_avg_hr": int(sum(easy_hrs) / len(easy_hrs)) if easy_hrs else None,
         "duration_sec": dur_sec,
         "avg_hr": avg_hr,
         "max_hr": max_hr,
@@ -420,12 +438,13 @@ def analyze(data):
 # ---------------------------------------------------------------------------
 def analyze_easy_run(r):
     """Additional metrics for Easy Run sessions — aerobic discipline check."""
-    z = r["zone_pct"]
+    # The stride block is prescribed fast running — grade the easy part only.
+    z = r.get("easy_zone_pct") or r["zone_pct"]
     # v1.8.1: easy = JD E zone (Z1) ONLY. Z1+Z2 counted marathon-HR time as
     # easy — a run at 170 bpm graded "A Truly aerobic" under the 154 ceiling.
     z1_e = z[0]
     above_easy = z[1] + z[2] + z[3] + z[4]
-    avg_hr = r["avg_hr"]
+    avg_hr = r.get("easy_avg_hr") or r["avg_hr"]
     hr_delta = avg_hr - ZONES[0][2]  # diff vs E ceiling (config)
 
     if z1_e >= EASY_GRADE_A_PCT and hr_delta <= 0:
@@ -929,6 +948,9 @@ def print_report(act_id, date_str, r):
 
     if is_easy:
         ea = analyze_easy_run(r)
+        if r.get("strides"):
+            from form_analysis import print_strides
+            print_strides(r["strides"])
         print(f"""
 {'─'*40}
 🟢 EASY RUN ANALYSIS
@@ -1258,6 +1280,8 @@ def _run(args):
         r["bb_start"] = r["bb_end"] = None
         report_date = str(date_str)[:10]
 
+    if args.belt_kmh is None and r.get("is_treadmill"):
+        args.belt_kmh = note_for(report_date).get("belt_kmh")     # said once, kept
     r["_rep_speeds_override"] = rep_speeds
     r["belt_kmh"] = args.belt_kmh
     # v1.8.6: the BB day array is often 5–6 points/day, so the ±20 min match
@@ -1276,12 +1300,13 @@ def _run(args):
     except Exception as e:
         print(f"\n⚠️  Form analysis unavailable ({e})")
 
-    # Long Run (>=14km) → show Energy Efficiency Score inline so it never
+    # Long Run → show Energy Efficiency Score inline so it never
     # depends on remembering to run energy_efficiency_scorer.py separately.
     s = (data.get("_activitySummary") or {}).get("summaryDTO", {})
     dist_m = data.get("distance") or s.get("distance") or 0
     total_km = round(dist_m / 1000, 2)
-    if total_km >= 14.0 and r.get("stam_start") and r.get("stam_end") and r.get("bb_start") and r.get("bb_end"):
+    tags = session_tags(r["session_type"], total_km)
+    if "long" in tags and r.get("stam_start") and r.get("stam_end") and r.get("bb_start") and r.get("bb_end"):
         try:
             from energy_efficiency_scorer import _efficiency_score, _score_label
             stamina_drain_pct = r["stam_start"] - r["stam_end"]
@@ -1293,7 +1318,7 @@ def _run(args):
             print(f"\n⚠️  Energy efficiency score unavailable ({e})")
 
     # Lap-level log first (sessions_master.json) — unconditional for Easy Run
-    # (run_post_easy.sh never passes --update-log); quality types require
+    # (short easy runs need no graded analysis); quality types require
     # --update-log so an ad-hoc "just check this run" call writes nothing.
     # Runs BEFORE log_session so the analysis attaches to the full lap record
     # (v1.7.1 single log); if lap logging is skipped/fails, save_analysis
@@ -1306,7 +1331,7 @@ def _run(args):
         except Exception:
             pass
 
-    if args.update_log:
+    if args.update_log and tags:
         log_session(act_id, report_date, r)
 
     _keys = ("session_type", "avg_hr", "max_hr", "pace", "decoupling", "cadence", "gct",
@@ -1323,6 +1348,9 @@ def _run(args):
     return {"activity_id": act_id, "date": report_date,
             "is_treadmill": r.get("is_treadmill"),
             "summary": _summary,
+            "km": total_km, "tags": tags,
+            "easy": analyze_easy_run(r) if r["session_type"] == "Easy Run" else None,
+            "strides": r.get("strides"),
             "flags": _safe_flags(r),
             "form": form}
 

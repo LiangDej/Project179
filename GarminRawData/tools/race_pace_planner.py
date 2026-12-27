@@ -87,9 +87,7 @@ def _heat_penalty_pct(temp_c: float) -> float:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def _fmt_pace(sec_km: float) -> str:
-    m, s = divmod(int(sec_km), 60)
-    return f"{m}:{s:02d}/km"
+from vdot_math import fmt_pace as _fmt_pace  # noqa: E402
 
 
 def _fmt_time(total_sec: float) -> str:

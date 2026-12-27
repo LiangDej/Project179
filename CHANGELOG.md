@@ -2,6 +2,33 @@
 
 รูปแบบอิง [Keep a Changelog](https://keepachangelog.com/) — เรียงจากใหม่ไปเก่า ทุกเวอร์ชันมี git tag คู่กัน (`git tag -l`)
 
+## [2.0] — 2026-12-27
+
+Follows current agent-building guidance (few non-overlapping tools, one entry point, rules in code, evals from real failures).
+
+### Added
+- **`coach.py`: one way in.** One question = one route from `coach_rules.json`; it syncs once and runs only the steps that question needs. Why: the agent had to remember which of 40 scripts to chain, and each post-run script synced and classified on its own.
+- **`coach_rules.json` + `coach_gate.py`**: every decision threshold in one file; pain state and weekly km cap answered once for every tool. Why: the injury detector could say LOW while other tools were already limiting the week for pain or a load spike.
+- `run_notes.py` (pain score, belt speed, gels per day; gitignored), `race_scoreboard.py` (goals, `checkpoints` in `races.json`, plan vs actual).
+- Strides table after easy runs; the easy grade ignores the stride block. Why: prescribed strides downgraded a correct easy run.
+- **`ARCHITECTURE.md`**: system diagrams, routes, where each value lives, what each file does. A test fails when it no longer matches the code.
+- `training_plan.json` phase `km_weeks`: agreed km for a given week. The season table flags weeks above the ACWR cap.
+
+### Fixed
+- **`form_tracker` compared different speeds and venues**, so a slow treadmill block read as worse form. Now easy runs only, same venue, similar speed, and small changes count as noise.
+- **Injury detector form checks never fired** (needed 3 quality sessions in 14 days). They now use the like-for-like form result.
+- **A time trial was read as an interval session**; one unbroken effort at/above LTHR is now taken at face value.
+- **Heat tracker claimed "well acclimated" from one hard day**; it now needs repeated outdoor days.
+- Weekly report and brief no longer push for missing km when the week is capped.
+- **CI failed on v1.9 and v1.9.1**: a test used a fixed 2027 date that the example plan does not cover. It now takes the day from the loaded plan.
+
+### Removed
+- `detect_session.py`, `run_post_easy.sh`, `run_post_long.sh`, `run_post_quality.sh` (replaced by `coach.py post`); five copies of the pace formatter.
+- Dead files: `tools/flow.html` (replaced by `ARCHITECTURE.md`), `_archive/`, finished one-off scripts (`migrate_single_log`, `backfill_session_metrics`, `backfill_hrv_nightly`) and two fetchers with typed-in dates and activity ids (`fetch_quality_details`, `fetch_race_history`).
+
+### Prevention
+- `check_before_push.sh` also runs the suite in a clean copy with example data, as CI does. New tests cover every item above.
+
 ## [1.9.1] — 2026-12-27
 
 ### Fixed

@@ -24,6 +24,7 @@ import json
 import argparse
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from statistics import median
 
 BASE_DIR     = Path(__file__).parent.parent
 TOOLS_DIR    = Path(__file__).parent
@@ -31,7 +32,6 @@ COACH_MCP    = BASE_DIR.parent / "skills" / "garmin_coach_mcp"
 MASTER_JSON  = BASE_DIR / "QualitySessionLog" / "sessions_master.json"
 HEALTH_CACHE = BASE_DIR / "wellness"
 
-LONG_RUN_KM      = 14.0   # minimum km to qualify as Long Run
 LONG_RUN_TYPES   = {"Easy Run", "Marathon Pace", "long", "long_run", "easy", "Easy"}
 # Exclude quality sessions from Long Run detection (sessions_master uses these types)
 QUALITY_TYPES    = {"Threshold (T)", "Interval (I)", "Tempo", "Fast Finish",
@@ -54,6 +54,17 @@ def _pace_from_speed(speed_ms: float | None) -> str | None:
 
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(COACH_MCP))
+
+
+from coach_rules import RULES  # noqa: E402
+from run_notes import note_for  # noqa: E402
+
+LONG_RUN_KM = RULES["session"]["long_km"]
+
+
+def _nutrition(s: dict) -> str:
+    gels = note_for(s.get("date", "")[:10]).get("gels")
+    return s.get("nutrition_note") or (f"เจล {gels:g}" if gels is not None else "ไม่มีบันทึก")
 
 
 def _load_sessions(max_sessions: int) -> list[dict]:
@@ -128,7 +139,7 @@ def analyze(max_sessions: int) -> dict:
         return {
             "error": (
                 f"ไม่พบ Long Run sessions (≥{LONG_RUN_KM}km) ใน sessions_master.json\n"
-                "รัน run_post_long.sh หลัง Long Run เพื่อให้ได้ stamina_drain_pct ด้วย"
+                "รัน coach.py post หลัง Long Run เพื่อให้ได้ stamina_drain_pct ด้วย"
             )
         }
 
@@ -171,7 +182,7 @@ def analyze(max_sessions: int) -> dict:
             "bb_drop":          bb_drop,
             "efficiency_score": eff,
             "efficiency_label": _score_label(eff),
-            "nutrition_note":   s.get("nutrition_note", "ไม่มีบันทึก"),
+            "nutrition_note":   _nutrition(s),
         })
 
     scored.sort(key=lambda x: x["date"])
@@ -183,13 +194,13 @@ def analyze(max_sessions: int) -> dict:
     # Trend
     scores = [s["efficiency_score"] for s in scored if s["efficiency_score"]]
     trend_note = None
-    if len(scores) >= 3:
-        if scores[-1] > scores[0]:
-            trend_note = "📈 Energy efficiency กำลังดีขึ้น — nutrition strategy ใช้งานได้"
-        elif scores[-1] < scores[0]:
-            trend_note = "📉 Energy efficiency ลดลง — ลองเปลี่ยน timing หรือ dose"
-        else:
-            trend_note = "➡️  Stable — ลองทดลองเปลี่ยน nutrition เพื่อหาค่าที่ดีกว่า"
+    # Medians, not first-vs-last: one odd run used to decide the "trend".
+    n = RULES["efficiency"]["recent"]
+    if len(scores) >= 2 * n:
+        now, before = median(scores[-n:]), median(scores[:-n])
+        change = round((now / before - 1) * 100)
+        word = ("คงที่" if abs(change) < RULES["efficiency"]["min_change_pct"] else "ดีขึ้น" if change > 0 else "ลดลง")
+        trend_note = f"{word} ({before:g} → {now:g}, {change:+d}%) — median {n} ครั้งล่าสุดเทียบก่อนหน้า"
 
     return {
         "sessions_analyzed": len(scored),
@@ -232,7 +243,7 @@ def print_report(r: dict):
         print(f"   {s['date']:<12} {dist_s:>6} {drain:>7} {bb_str:>13} {bbdrop:>5} "
               f"{score:>7} {s['efficiency_label']:<12}")
 
-    print(f"\n💡 เพิ่ม nutrition_note ใน session log เพื่อ track ว่าใช้ gel/palatinose แบบไหน")
+    print(f"\n💡 บันทึกเจลหลัง long run: coach.py note --gels N")
     print(f"{'='*60}\n")
 
 

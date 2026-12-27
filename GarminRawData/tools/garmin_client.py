@@ -3,8 +3,7 @@ garmin_client.py — Shared Garmin Connect Client Factory
 
 Single source of truth สำหรับทุก script ที่ต้องการดึงข้อมูลจาก Garmin:
   - fetch_incremental.py
-  - fetch_quality_details.py
-  - fetch_race_history.py
+  - fetch_wellness.py
   - server.py (MCP)
   - post_session_analyzer.py
 

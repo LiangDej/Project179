@@ -3,7 +3,7 @@
 An AI running coach that connects to your Garmin data and coaches you using Jack Daniels' Running Formula. Talk to any AI agent — it reads your data, runs the analytics tools, and coaches you with real numbers.
 
 ![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)
-![Version](https://img.shields.io/badge/version-1.9.1-blue)
+![Version](https://img.shields.io/badge/version-2.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
@@ -184,11 +184,11 @@ No need to memorize these — the agent explains them every time it uses them. J
 
 ---
 
-**`detect_session.py`** — Auto-classify session type
+**`coach.py`** — One way in: one question = one route
 
 | Say | You get |
 |---|---|
-| "What type of session was that run?" | E / M / T / I / R / Race with confidence score |
+| "daily brief" / "post run analyze" / "this week's plan" | One sync, then only the tools that question needs (run without arguments for the menu) |
 
 ---
 
@@ -387,14 +387,6 @@ No need to memorize these — the agent explains them every time it uses them. J
 
 ---
 
-**`../backfill_session_metrics.py`** — Backfill stamina + Body Battery for old records (since v1.7 session_logger records them correctly at log time — no post-run patching)
-
-| Say | You get |
-|---|---|
-| "Stamina data in my log is incomplete, patch it" | Backfills stamina_drain_pct + run-window BB into old sessions that are missing them |
-
----
-
 ### Infrastructure (used by the agent in the background)
 
 | Tool | Role |
@@ -402,6 +394,9 @@ No need to memorize these — the agent explains them every time it uses them. J
 | `garmin_client.py` | Garmin Connect client + health cache (2h TTL) |
 | `activity_loader.py` | Load activities from file history + live overlay |
 | `race_registry.py` | Read races.json → single source of truth for all tools |
+| `coach_rules.json` + `coach_gate.py` | Every decision threshold + this week's pain/load state (one place) |
+| `race_scoreboard.py` | Race goals, checkpoints, plan vs actual |
+| `run_notes.py` | Daily pain score / belt speed / gels (gitignored) |
 | `vdot_math.py` | Jack Daniels VDOT formulas — imported by every tool |
 | `treadmill_pace_model.py` | HR→pace interpolation for treadmill sessions |
 | `bangkok_climate.py` | Monthly morning temperature by city |
@@ -411,6 +406,8 @@ No need to memorize these — the agent explains them every time it uses them. J
 
 ## For Developers
 
+How the system fits together: [ARCHITECTURE.md](ARCHITECTURE.md) (Thai, diagrams in English).
+
 ```bash
 # Run after any change to tools, config.py, athlete.json, or races.json
 .venv/bin/python3 GarminRawData/tests/test_suite.py
@@ -418,7 +415,7 @@ No need to memorize these — the agent explains them every time it uses them. J
 ```
 
 **Protected files** (a convention for AI coding assistants during a live coaching session — see [CLAUDE.md](CLAUDE.md); human contributors should just open a PR normally):
-- `GarminRawData/tools/*.py` (all 33 tools)
+- `GarminRawData/tools/*.py` (every tool)
 - `skills/garmin_coach_mcp/config.py` + `db_helper.py`
 
 CI runs automatically on every push and pull request via GitHub Actions.
