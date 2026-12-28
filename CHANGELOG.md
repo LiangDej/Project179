@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), newest first. Every ver
 
 ## [Unreleased]
 
+## [2.5.1] — 2026-12-28
+
+### Fixed
+- **Coming back after a break, the plan told the runner to run less every week.** After two missed weeks it gave 50, 32, 28, 20 km, because the empty weeks stayed in the average that sets the weekly cap. A week may now be 25% longer than the week before, up to the average from before the break. The coach says why the distance was changed. Without a break nothing changes. The limits are in `coach_rules.json` → `load`.
+
 ## [2.5] — 2026-12-28
 
 Why: the plan counted distance but not intensity, so a short week full of hard running looked safe. A review by four points of view (sports science, medicine, data, development) and a second, independent review found the rest.

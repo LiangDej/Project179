@@ -1,12 +1,16 @@
 {
   "_comment": "Decision thresholds and routes for the coach tools. Generic rules, no personal data (that is athlete.json). Tools read this through coach_rules.py; no tool keeps its own copy.",
   "load": {
-    "_help": "ACWR = week km / mean of the previous N weeks. Above acwr_max the week is capped, above acwr_danger it is a high-risk signal. return_week_km = first week allowed after a long break.",
+    "_help": "ACWR = week km / mean of the previous N weeks. Above acwr_max the week is capped, above acwr_danger it is a high-risk signal. return_week_km = first week allowed after a long break. A week under break_share of its own average counts as a break; for break_lookback_weeks after it a week may be return_step times the week before, up to the average before the break. A week above that average times back_tolerance (a race) gives no extra room. Coaching rules of thumb.",
     "prev_weeks": 4,
     "acwr_max": 1.3,
     "acwr_danger": 1.5,
     "min_chronic_km": 5.0,
-    "return_week_km": 20
+    "return_week_km": 20,
+    "break_share": 0.5,
+    "break_lookback_weeks": 8,
+    "return_step": 1.25,
+    "back_tolerance": 1.1
   },
   "intensity": {
     "_help": "Most of a week's running time that may be at marathon pace or faster. Above it the marathon-pace finish of the long run is shortened, or dropped when less than min_m_km is left; a lighter week keeps deload_m_share of it. A number typed in long_weeks is never changed, only warned about. Coaching rules of thumb, a little looser than 80/20.",

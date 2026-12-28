@@ -1519,6 +1519,25 @@ def v20_tests():
     cap = vh.week_cap_km(monday, weeks)
     check("v2 cap: at or under acwr_max", cap is not None and cap <= 20 * load["acwr_max"])
     check("v2 cap: no history → no cap", vh.week_cap_km(monday, {}) is None)
+    # v2.6: the empty weeks stayed in the average, so a runner who was back ran less every week (50, 32, 28, 20).
+    def back(missed, level=55.0, n=9):
+        w = {monday - timedelta(weeks=k): level for k in range(1, 9)}
+        out = []
+        for i in range(missed + n):
+            m = monday + timedelta(weeks=i)
+            w[m] = 0.0 if i < missed else float(min(level, vh.week_cap_km(m, w)))
+            out += [w[m]] if i >= missed else []
+        return out
+    for missed in (1, 2, 3, 5):
+        kms = back(missed)
+        check(f"v2.6 back after {missed} weeks off: never less than the week before, no big step, never above the old level",
+              all(a <= b <= max(a * load["return_step"], load["return_week_km"]) + 1 for a, b in zip(kms, kms[1:])) and max(kms) <= 55
+              and kms[-1] == 55, str(kms))
+    steady = {monday - timedelta(weeks=k): 40.0 for k in range(1, 12)}
+    check("v2.6 no break → the cap is the plain average as before", vh.return_km(monday, steady) is None)
+    raced = {**{monday - timedelta(weeks=k): 45.0 for k in range(6, 14)}, **{monday - timedelta(weeks=k): 0.0 for k in (5, 4, 3)},
+             monday - timedelta(weeks=2): 20.0, monday - timedelta(weeks=1): 69.0}
+    check("v2.6 a marathon week after a break does not raise the next week", vh.return_km(monday, raced) is None)
     over = tp.projected_acwr([(monday + timedelta(weeks=60 + i), 40, 0) for i in range(4)])
     check("v2 projection returns a dict", isinstance(over, dict))
     ra = lambda **k: readiness_assess(90, "balanced", "easy", k.pop("pain", "none"), 60, 48, 48, **k)

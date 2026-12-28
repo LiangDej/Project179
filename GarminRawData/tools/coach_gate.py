@@ -99,13 +99,13 @@ def pain_now(today: date | None = None, notes: dict | None = None, status: str |
 def week_state(today: date | None = None) -> dict:
     """This week's run km against the ACWR cap. room_km excludes today's own
     runs from "done", so asking again after the run does not change the answer."""
-    from volume_history import run_km_by_week, chronic_km, week_cap_km, runs_between
+    from volume_history import run_km_by_week, load_base, week_cap_km, runs_between
     today = today or date.today()
     monday = today - timedelta(days=today.weekday())
     weeks = run_km_by_week()
     done = round(weeks.get(monday, 0.0), 1)
     ran_today = sum(km for _, km in runs_between(today, today))
-    chronic, cap = chronic_km(monday, weeks), week_cap_km(monday, weeks)
+    chronic, cap = load_base(monday, weeks), week_cap_km(monday, weeks)
     limit = RULES["load"]
     acwr = round(done / chronic, 2) if chronic >= limit["min_chronic_km"] else None
     level = ("danger" if acwr and acwr > limit["acwr_danger"] else

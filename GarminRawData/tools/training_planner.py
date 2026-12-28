@@ -24,7 +24,7 @@ try:
     from vdot_math import predict_race_time
     from coach_rules import RULES
     from readiness import active_taper
-    from volume_history import run_km_by_week, chronic_km, week_cap_km
+    from volume_history import run_km_by_week, chronic_km, load_base, return_km, week_cap_km
 except ImportError:
     print("❌ config.py not found — run from GarminRawData/tools/")
     sys.exit(1)
@@ -520,6 +520,11 @@ def _acwr_capped(phase_info: dict, monday: date, km: int) -> tuple[int, str | No
                       "ข้อมูลวิ่งยังไม่ครบ 4 สัปดาห์: ระยะนี้ยังไม่ได้เทียบกับที่วิ่งจริง")
     if km <= cap:
         return km, None
+    back = return_km(monday, weeks)
+    if back and int(back + 1e-6) >= cap:
+        last = weeks.get(monday - timedelta(weeks=1), 0.0)
+        return cap, tr(f"distance {km}→{cap} km (building back after a break: last week {last:.0f} km, one step at a time)",
+                       f"ระยะ {km}→{cap} km (กำลังกลับมาหลังหยุด: สัปดาห์ก่อน {last:.0f} km เพิ่มทีละขั้น)")
     return cap, (tr(f"distance {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: average of the last {RULES['load']['prev_weeks']} weeks {chronic_km(monday, weeks):.0f} km)",
                     f"ระยะ {km}→{cap} km (ACWR ≤ {RULES['load']['acwr_max']}: "
                  f"เฉลี่ย {RULES['load']['prev_weeks']} สัปดาห์ก่อน {chronic_km(monday, weeks):.0f} km)"))
@@ -532,7 +537,7 @@ def projected_acwr(plan: list) -> dict:
     if not weeks:
         return out
     for monday, km, race_km in plan:
-        base = chronic_km(monday, weeks)
+        base = load_base(monday, weeks)
         if not race_km and base >= RULES["load"]["min_chronic_km"] and km > RULES["load"]["return_week_km"]:
             out[monday] = round(km / base, 2)
         weeks[monday] = max(weeks.get(monday, 0.0), km + race_km)

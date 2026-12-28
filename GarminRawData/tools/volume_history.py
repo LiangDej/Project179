@@ -77,11 +77,36 @@ def chronic_km(monday: date, weeks: dict) -> float:
     return sum(weeks.get(monday - timedelta(weeks=k), 0.0) for k in range(1, ACWR_PREV_WEEKS + 1)) / ACWR_PREV_WEEKS
 
 
+def return_km(monday: date, weeks: dict) -> float | None:
+    """Most km for a week that follows a break: one step up from the week before, never above
+    the average before the break. None = no break lately, or not running again yet.
+
+    Without it the empty weeks stay in the average, so a runner who is back and doing
+    every run is told to run less each week (50 → 32 → 28 → 20 km)."""
+    rule, week = RULES["load"], timedelta(weeks=1)
+    is_low = lambda m: weeks.get(m, 0.0) < rule["break_share"] * chronic_km(m, weeks)
+    recent = [monday - k * week for k in range(1, rule["break_lookback_weeks"] + 1)]
+    lows = [m for m in recent if m >= min(weeks, default=monday) + ACWR_PREV_WEEKS * week
+            and chronic_km(m, weeks) >= ACWR_MIN_CHRONIC_KM and is_low(m)]
+    last = weeks.get(monday - week, 0.0)
+    if not lows or last < ACWR_MIN_CHRONIC_KM or monday - week in lows:
+        return None
+    before = max(chronic_km(m, weeks) for m in lows)
+    if last > before * rule["back_tolerance"]:      # clearly more than before, e.g. a race week: no extra room after it
+        return None
+    return min(before, last * rule["return_step"])
+
+
+def load_base(monday: date, weeks: dict) -> float:
+    """What a week is measured against: the average of the weeks before, or the step back after a break."""
+    return max(chronic_km(monday, weeks), (return_km(monday, weeks) or 0.0) / ACWR_HIGH)
+
+
 def week_cap_km(monday: date, weeks: dict) -> int | None:
     """Most run km this week may hold. None = not enough history to judge."""
     if not weeks or min(weeks) > monday - timedelta(weeks=ACWR_PREV_WEEKS):
         return None
-    return max(RULES["load"]["return_week_km"], int(chronic_km(monday, weeks) * ACWR_HIGH))
+    return max(RULES["load"]["return_week_km"], int(load_base(monday, weeks) * ACWR_HIGH + 1e-6))
 
 
 def _hr_wavg(acts: list):
