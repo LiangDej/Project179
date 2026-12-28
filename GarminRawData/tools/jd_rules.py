@@ -263,6 +263,12 @@ def render_quality(spec: dict, weekly_km: float | None, paces: dict, zones: dict
                                f"{spec.get('km', 8)}km E {fmt_pace(e[0])}–{fmt_pace(e[1])}/km (HR < {e_ceil}) "
                             f"+ {spec.get('strides', 6)}×Strides 20วิ @ R {fmt_pace(paces['R'][0])}/km")),
                 "note": spec.get("note", ""), "quality_km": 0.0, "capped": []}
+    if t == "TT":        # a test is run like a race: no share-of-the-week cap. The planner sets "pace".
+        a, b = spec.get("pace") or (paces["I"][0], paces["T"][0])      # no pace yet: between I and T
+        pace = f"{fmt_pace(a)}–{fmt_pace(b)}/km"
+        return {"type": t, "spec": {**spec, "pace": [a, b]}, "quality_km": float(spec["km"]), "capped": [], "note": spec.get("note", ""),
+                "workout": tr(f"{spec['km']:g} km time trial, all out and even | about {pace} at today's VDOT, faster is fine",
+                              f"Time trial {spec['km']:g} km เต็มแรง วิ่งให้สม่ำเสมอ | ประมาณ {pace} ตาม VDOT ตอนนี้ เร็วกว่าได้")}
     parts = spec["parts"] if t == "combo" else [spec]
     rendered = [_render_part(p, weekly_km, paces, zones, floors) for p in parts]
     final = ({**spec, "parts": [r["spec"] for r in rendered]} if t == "combo" else rendered[0]["spec"])

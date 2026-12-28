@@ -36,6 +36,13 @@ else
   FAIL=1
 fi
 
+if "$(bash "$TOOLS_DIR/get_python.sh")" GarminRawData/tests/simulate_runners.py --n 100 >/dev/null 2>&1; then
+  echo "  ✅ 100 made-up runners passed (same ones as CI)"
+else
+  echo "  ❌ A made-up runner FAILED (python GarminRawData/tests/simulate_runners.py --n 100)"
+  FAIL=1
+fi
+
 # ── 1b. Same suite the way CI sees it: tracked files + example data only ────
 # v1.9 and v1.9.1 passed here and failed on GitHub: one test only worked with
 # the personal training plan.

@@ -9,6 +9,7 @@ Usage:
     python3 daily_brief.py --pain mild
 """
 
+import re
 import sys
 from pathlib import Path
 from datetime import date, timedelta
@@ -26,7 +27,7 @@ from config import ATHLETE, DAY_NUTRITION, LTHR_ESTIMATED, PLAN_IS_EXAMPLE  # no
 # ONE readiness engine + ONE day prescription (v1.8) — re-exported for callers/tests
 from readiness import (readiness_assess, readiness_decision,  # noqa: E402,F401
                        RHR_WARN_DELTA, RHR_HIGH_DELTA, active_races, active_taper)
-from garmin_client import get_client, get_health_cached    # noqa: E402
+from garmin_client import garmin_get, get_client, get_health_cached    # noqa: E402
 from coach_gate import PAIN_ORDER, pain_now, week_state  # noqa: E402
 from fitness_check import message as fitness_message, verdict  # noqa: E402
 from hrv_trend import readiness_hrv, night_hrv_state, rhr_baseline  # noqa: E402
@@ -60,6 +61,88 @@ def get_taper_phase(on_date: date | None = None):
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+def watch_workout(title: str) -> tuple | None:
+    """(kind, km) of a workout that garmin_workout_pusher put on the calendar, else None."""
+    if not title.startswith("P179"):
+        return None
+    if "Easy+Strides" in title:
+        return "E+strides", None
+    m = re.search(r"(Easy|Long Run) (\d+(?:\.\d+)?)km", title)
+    if m:
+        return ("easy" if m[1] == "Easy" else "long"), float(m[2])
+    m = re.search(r"Quality (combo|TT|[TIRM])\b", title)
+    return (m[1], None) if m else None
+
+
+def watch_vs_plan(items: list, sessions: list, eased: list = ()) -> list | None:
+    """Days where the watch holds something else than the plan: [(date, on_watch, planned)].
+
+    eased = the same days after today's pain score, which is what an upload would send now.
+    Keeping the full plan on the watch and sending the easier week are both fine.
+
+    None = no workout of ours on these days, so there is nothing to compare.
+    Quality and strides titles carry no distance, so only their kind is compared."""
+    days = {s["date"] for s in sessions}
+    watch, unknown = {}, set()
+    for i in {i.get("id") or n: i for n, i in enumerate(items)}.values():
+        title = i.get("title") or ""
+        if i.get("itemType") != "workout" or i.get("date") not in days or not title.startswith("P179"):
+            continue
+        w = watch_workout(title)
+        watch.setdefault(i["date"], []).append(w) if w else unknown.add(i["date"])
+    if not watch:
+        return None
+    def wanted(s: dict) -> list:
+        spec = s.get("spec")
+        return [(spec["type"], float(spec["km"]) if spec["type"] in ("easy", "long") else None)] if spec else []
+
+    out, easier = [], {s["date"]: wanted(s) for s in eased}
+    for s in sessions:
+        if s["date"] in unknown:            # a special workout, e.g. a threshold test: not ours to judge
+            continue
+        have, want = watch.get(s["date"], []), wanted(s)
+        if have != want and have != easier.get(s["date"], want):
+            out.append((s["date"], have, want))
+    return out
+
+
+def _workout_names(items: list) -> str:
+    names = {"easy": "Easy", "long": "Long", "E+strides": "Easy + Strides"}
+    return " + ".join(names.get(k, f"Quality {k}") + (f" {km:g} km" if km else "") for k, km in items) or tr("nothing", "ไม่มี")
+
+
+def print_watch_check(client, today: date, week: dict) -> None:
+    """Say where the watch calendar and the plan differ for the rest of the week. Changes nothing."""
+    from session_prescriber import WEEKDAY_TH, prescribe_day, _done_by_day
+    sunday = today + timedelta(days=6 - today.weekday())
+    first = today + timedelta(days=1) if _done_by_day(today, today) else today
+    days = [first + timedelta(days=n) for n in range((sunday - first).days + 1)]
+    if not days:
+        return
+    try:
+        items = []
+        for y, m in sorted({(d.year, d.month) for d in days}):
+            got = garmin_get(client.connectapi, f"/calendar-service/year/{y}/month/{m - 1}")     # Garmin counts months from 0
+            items += (got or {}).get("calendarItems") or []
+        # The plan itself, before today's body data: a one-morning downgrade is advice, not a wrong watch.
+        from coach_gate import pain_now
+        level = pain_now()["level"]
+        diff = watch_vs_plan(items, [prescribe_day(d, week) for d in days], [prescribe_day(d, week, pain=level) for d in days])
+    except Exception as e:
+        print(tr(f"   ⌚ Could not compare the watch with the plan: {e}", f"   ⌚ เทียบนาฬิกากับแผนไม่ได้: {e}"))
+        return
+    if diff is None:
+        return
+    if not diff:
+        print(tr("   ⌚ Watch      : matches the plan for the rest of the week", "   ⌚ นาฬิกา     : ตรงกับแผนทุกวันที่เหลือ"))
+        return
+    print(tr("   ⌚ Watch differs from the plan (nothing was changed):", "   ⌚ นาฬิกาไม่ตรงกับแผน (ยังไม่ได้แก้อะไร):"))
+    for day, have, want in diff:
+        d = date.fromisoformat(day)
+        print(tr(f"      {WEEKDAY_TH[d.weekday()]} {day}: watch {_workout_names(have)} | plan {_workout_names(want) if want else 'rest'}",
+                 f"      {WEEKDAY_TH[d.weekday()]} {day}: นาฬิกา {_workout_names(have)} | แผน {_workout_names(want) if want else 'พัก'}"))
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser()
@@ -110,6 +193,7 @@ def main():
     # --- Health Data ---
     print(f"\n{SEP}")
     print(f"{'📦 cache' if args.offline else '📡 Garmin live'}...")
+    client = None
     try:
         if args.offline:
             from garmin_client import _load_health_cache
@@ -327,6 +411,9 @@ def main():
     except Exception as _e:
         print(tr(f"   ⚠️  Could not calculate weekly volume: {_e}", f"   ⚠️  ไม่สามารถคำนวณ weekly volume: {_e}"))
 
+    if client:
+        print_watch_check(client, today, _wi)
+
     # --- Injury Risk ---
     print(f"\n{SEP}")
     print("⚕️  INJURY RISK")
@@ -398,7 +485,7 @@ def main():
     _sp = _s.get("spec") or {}
     _is_run_today = decision != "REST" and day_type not in ("strength", "rest") and _sp
     if _is_run_today:
-        if _sp.get("type") in ("T", "I", "R", "M", "combo"):
+        if _sp.get("type") in ("T", "I", "R", "M", "combo", "TT"):
             print(tr(f"   💡 Treadmill: incline 1.0% — run Quality by pace/belt speed (HR is only a ceiling)",
                      f"   💡 ลู่ไฟฟ้า: Incline 1.0% — Quality คุมด้วย pace/ความเร็วสายพาน (HR เป็นเพดานเท่านั้น)"))
         else:

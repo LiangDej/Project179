@@ -22,6 +22,7 @@ No need to memorize these — the agent explains them every time it uses them. J
 | Say | You get |
 |---|---|
 | "Give me my morning summary" | Body Battery, HRV, sleep score, today's recommended session, days to race |
+| "Does my watch match the plan?" | The brief lists the days left this week where the workout on your watch differs from the plan (nothing is changed) |
 | "Morning summary, no internet" | Same but uses cached data (no live Garmin fetch) |
 | "Morning summary, left leg a bit sore" | Adjusted prescription based on pain level |
 
@@ -81,6 +82,8 @@ No need to memorize these — the agent explains them every time it uses them. J
 | Say | You get |
 |---|---|
 | "Plan my whole season" | Phase-by-phase breakdown to race day: Base/Quality/Race-Specific/Taper + km targets |
+| "Is any week too hard?" | Weeks above the ACWR cap, and weeks that you made too hard yourself, are marked. The rest is adjusted for you |
+| "Put a 5K time trial in the week of 9 February" | Your agent adds it under `quality_weeks` in `training_plan.json`: test pace from VDOT, no second hard day |
 | "Plan my last 8 weeks before the race" | Race-specific block: long run schedule, quality types, weekly volume |
 
 ---
@@ -116,7 +119,7 @@ No need to memorize these — the agent explains them every time it uses them. J
 
 | Say | You get |
 |---|---|
-| "If I raced a HM today, what would I run?" | Predicted HM + FM finish time from training fitness + gap to goal |
+| "If I raced a HM today, what would I run?" | Predicted HM + FM finish time from your confirmed VDOT (same number as `coach.py race`) + gap to goal |
 | "What VDOT do I need for Sub-4 FM?" | VDOT required + how many points still needed |
 
 ---

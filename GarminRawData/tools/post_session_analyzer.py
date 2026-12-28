@@ -378,14 +378,14 @@ def analyze(data):
 
     _zone_to_type = {"R": "Repetition (R)", "I": "Interval (I)",
                       "T": "Threshold (T)", "M": "Marathon Pace",
-                      "E": "Easy Run"}
+                      "E": "Easy Run", "TT": "Interval (I)"}      # a time trial is about 5K effort
 
     # Priority 1: cross-check against the prescribed workout name itself.
     # garmin_workout_pusher.py names every pushed session "Quality <T/I/R>
     # ..." (see build_threshold/build_interval) — if that tag is on the
     # activity, it IS the prescribed type, no need to infer anything.
     _act_name = (data.get("_activitySummary") or {}).get("activityName") or ""
-    _tag_match = re.search(r"\bQuality\s+([EMTIR])(?=\s*(?:\d|—|$))", _act_name)   # not "Quality I had time for"
+    _tag_match = re.search(r"\bQuality\s+(TT|[EMTIR])(?=\s*(?:\d|—|$))", _act_name)   # not "Quality I had time for"
 
     # Priority 2 (no tag — manual/watch-recorded run): rep-window PACE (via
     # _classify_speed, auto-tracks VDOT), for genuine multi-rep interval/

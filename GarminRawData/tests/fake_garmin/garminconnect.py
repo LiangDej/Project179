@@ -35,6 +35,11 @@ class Garmin:
     def login(self, *a, **k):
         return True
 
+    def connectapi(self, path, **k):
+        if path.startswith("/calendar-service/"):
+            return {"calendarItems": self.cloud.get("calendar", [])}
+        raise GarminConnectConnectionError(f"not in the fake Garmin: {path}")
+
     # ---- activities
     def _runs(self):
         now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

@@ -387,7 +387,7 @@ def build_from_spec(name: str, spec: dict, skip_warmup: bool = False):
         est += 1020
     for part in parts:
         kind = part["type"]
-        slow, fast = PACE[kind]
+        slow, fast = (_fmt_sec(part["pace"][1]), _fmt_sec(part["pace"][0])) if kind == "TT" else PACE[kind]
         reps = int(part.get("reps", 1))
         rec = _rest_secs(part.get("rest"))
         if part.get("rep_min"):
@@ -448,7 +448,7 @@ def session_to_workout(session: dict, skip_warmup: bool = False) -> dict | None:
         if st == "long":
             return build_long(f"Long Run {spec['km']:g}km — {weekday} {date_s}", spec["km"], e_slow, e_fast,
                               m_finish_km=spec.get("m_finish_km") or 0)
-        if st in ("T", "I", "R", "M", "combo"):
+        if st in ("T", "I", "R", "M", "combo", "TT"):
             return build_from_spec(f"Quality {st} — {weekday} {date_s}", spec, skip_warmup)
 
     # Legacy plan files (no spec) — text parsing below.

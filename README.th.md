@@ -3,7 +3,7 @@
 **โค้ชวิ่งสำหรับ AI agent ของคุณ อ่านข้อมูล Garmin แล้วแนะนำตามหลัก Jack Daniels' Running Formula**
 
 [![CI](https://github.com/LiangDej/Project179/actions/workflows/ci.yml/badge.svg)](https://github.com/LiangDej/Project179/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.4-blue)
+![Version](https://img.shields.io/badge/version-2.5-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 

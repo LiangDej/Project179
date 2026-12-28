@@ -8,6 +8,12 @@
     "min_chronic_km": 5.0,
     "return_week_km": 20
   },
+  "intensity": {
+    "_help": "Most of a week's running time that may be at marathon pace or faster. Above it the marathon-pace finish of the long run is shortened, or dropped when less than min_m_km is left; a lighter week keeps deload_m_share of it. A number typed in long_weeks is never changed, only warned about. Coaching rules of thumb, a little looser than 80/20.",
+    "hard_share_max": 0.25,
+    "deload_m_share": 0.5,
+    "min_m_km": 2
+  },
   "pain": {
     "_help": "0-10 score from run_notes. First matching min wins. clear_zero_days = days in a row at 0 before the injury state clears by itself.",
     "levels": [{"min": 3, "level": "stop"}, {"min": 1, "level": "mild"}, {"min": 0, "level": "none"}],

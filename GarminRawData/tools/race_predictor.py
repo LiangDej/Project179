@@ -424,27 +424,22 @@ def _run(args) -> dict:
     print(f"🔮 RACE PREDICTOR — {date.today()}")
     print(f"{'='*60}")
 
-    if not sessions:
-        print(tr("⚠️  No session log found — run:", "⚠️  ไม่พบ session log — รัน:"))
-        print("   python coach.py post")
-        print(f"{'='*60}\n")
-        result["error"] = "no session log"
-        return result
-
-    est_vdot, used = estimate_current_vdot(sessions)
-
-    if not est_vdot:
-        print(tr("⚠️  The log has no quality session that can be used to estimate VDOT",
-                 "⚠️  ไม่มี quality session ในlog ที่ประเมิน VDOT ได้"))
-        print(f"{'='*60}\n")
-        result["error"] = "no usable quality session"
-        return result
-
+    est_vdot, used = estimate_current_vdot(sessions) if sessions else (None, [])
     baseline_vdot = ATHLETE["vdot"]
 
     _cal_date = ATHLETE.get("vdot_calibration_date", "TT")
     print(tr(f"\n  ✅ Confirmed VDOT (race-confirmed, {_cal_date}) : {baseline_vdot}",
              f"\n  ✅ VDOT ยืนยัน (race-confirmed, {_cal_date}) : {baseline_vdot}"))
+    if est_vdot:
+        _training_signal(est_vdot, used, baseline_vdot, result)
+    else:       # the forecast needs only the confirmed VDOT: a new runner gets it too
+        result["estimate_missing"] = "no usable quality session in the log"
+        print(tr("  ℹ️  No training signal yet: it needs a hard session in the log (coach.py post)",
+                 "  ℹ️  ยังไม่มี training signal: ต้องมี quality session ใน log ก่อน (coach.py post)"))
+    return _forecast(args, sessions, baseline_vdot, result)
+
+
+def _training_signal(est_vdot: float, used: list, baseline_vdot: float, result: dict) -> None:
     print(tr(f"  🔬 Estimated VDOT (training estimate only)  : {est_vdot}",
              f"  🔬 VDOT ประมาณการ (training estimate only)  : {est_vdot}"))
     print()
@@ -489,14 +484,17 @@ def _run(args) -> dict:
         print(tr(f"     {d}  {stype:<20}  training estimate: ~{v}{hr_note} (not real VDOT)",
                  f"     {d}  {stype:<20}  training estimate: ~{v}{hr_note} (ไม่ใช่ VDOT จริง)"))
 
+
+def _forecast(args, sessions: list, baseline_vdot: float, result: dict) -> dict:
     # Predicted race times
     print(f"\n{'─'*60}")
-    print(tr(f"  🏁 Predicted Race Times (based on training estimate — not real VDOT)",
-             f"  🏁 Predicted Race Times (based on training estimate — ไม่ใช่ VDOT จริง)"))
+    print(tr(f"  🏁 Predicted Race Times (confirmed VDOT {baseline_vdot}, same as coach.py race)",
+             f"  🏁 เวลาแข่งที่คาด (VDOT ยืนยัน {baseline_vdot} เลขเดียวกับ coach.py race)"))
     print(f"{'─'*60}")
 
-    hm_pred = predict_race_time(est_vdot, 21097.5)
-    fm_pred = predict_race_time(est_vdot, 42195.0)
+    # Confirmed VDOT, not the training estimate: two tools gave two times for one marathon.
+    hm_pred = predict_race_time(baseline_vdot, 21097.5)
+    fm_pred = predict_race_time(baseline_vdot, 42195.0)
 
     print(f"  Half Marathon (21.1 km) : {fmt_time(hm_pred)}")
     print(tr(f"  Full Marathon (42.2 km) : {fmt_time(fm_pred)}  (VDOT alone — assumes full endurance)",
@@ -519,9 +517,8 @@ def _run(args) -> dict:
     for gkey, g in hm_goals.items():
         goal_min    = g["minutes"]
         gap_min     = hm_pred - goal_min
-        gap_vdot    = ATHLETE["vdot"]  # approximate: 1 VDOT ≈ 2-3 min HM
         vdot_needed = compute_vdot(21097.5, goal_min)
-        vdot_gap    = round((vdot_needed or 0) - est_vdot, 1)
+        vdot_gap    = round((vdot_needed or 0) - baseline_vdot, 1)
         status      = tr("✅ within reach at current fitness",
                          "✅ ทำได้แล้วตามฟิตปัจจุบัน") if gap_min <= 0 else tr(f"⚠️  still {fmt_time(abs(gap_min))} short | needs VDOT {vdot_needed:.1f} (gap {vdot_gap:+})",
                                                                           f"⚠️  ยังขาด {fmt_time(abs(gap_min))} | ต้องการ VDOT {vdot_needed:.1f} (gap {vdot_gap:+})")
@@ -544,7 +541,7 @@ def _run(args) -> dict:
     for gkey, g in fm_goals.items():
         goal_min    = g["minutes"]
         gap_min     = fm_pred - goal_min          # fm_pred is already × factor
-        req         = fm_goal_requirements(goal_min, est_vdot, _fef)
+        req         = fm_goal_requirements(goal_min, baseline_vdot, _fef)
         if gap_min <= 0:
             status = tr("✅ within reach (after race-specific training)",
                         "✅ ทำได้แล้ว (แต่ต้องผ่าน race-specific training ก่อน)")
@@ -580,8 +577,8 @@ def _run(args) -> dict:
 
     print(f"\n  ─────────────────────────────────────────────────────────")
     print(f"  ⚠️  DISCLAIMER (Jack Daniels Protocol)")
-    print(tr(f"     The numbers above are only a 'training-based estimate'",
-             f"     ตัวเลขข้างต้นคือ 'training-based estimate' เท่านั้น"))
+    print(tr(f"     The training signal and breakthroughs are only a 'training-based estimate'",
+             f"     Training signal กับ breakthrough คือ 'training-based estimate' เท่านั้น"))
     print(tr(f"     Never use them to update VDOT in athlete.json (only a race/TT result can)",
              f"     ห้ามใช้อัพเดต VDOT ใน athlete.json (อัปจากผลแข่ง/TT เท่านั้น)"))
     print(tr(f"     VDOT changes only with a real race result", f"     VDOT จะอัพเดตได้เมื่อมีผลแข่งจริงเท่านั้น"))

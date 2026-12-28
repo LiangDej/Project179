@@ -857,6 +857,205 @@ def v172_tests():
           and "readiness_hrv(cached)" in (Path(db.__file__).parent / "session_prescriber.py").read_text())
 
 
+def v25_tests():
+    """v2.5 — the brief says when the watch calendar and the plan differ."""
+    print("\n── v2.5: watch calendar against the plan ──")
+    import contextlib
+    import io
+    from datetime import date as _d
+    import daily_brief as db
+    item = lambda day, title, n: {"id": n, "itemType": "workout", "date": day, "title": title}
+    plan = [{"date": "2026-12-29", "spec": {"type": "T"}}, {"date": "2026-12-30", "spec": {"type": "easy", "km": 6}},
+            {"date": "2026-12-31", "spec": None}, {"date": "2027-01-02", "spec": {"type": "E+strides", "km": 6}},
+            {"date": "2027-01-03", "spec": {"type": "long", "km": 8}}]
+    good = [item("2026-12-29", "P179 - Quality T — Tue 2026-12-29", 1), item("2026-12-30", "P179 - Easy 6km — Wed 2026-12-30", 2),
+            item("2027-01-02", "P179 - Easy+Strides — Sat 2027-01-02", 3), item("2027-01-03", "P179 - Long Run 8km — Sun 2027-01-03", 4)]
+    check("watch: same week on the watch and in the plan → no difference", db.watch_vs_plan(good, plan) == [])
+    check("watch: an item that two months both list counts once", db.watch_vs_plan(good + good, plan) == [])
+    old = good[:3] + [item("2026-12-31", "P179 - Easy 6km — Thu 2026-12-31", 5), item("2027-01-03", "P179 - Long Run 11km — Sun 2027-01-03", 6)]
+    check("watch: an old upload (run on a rest day, longer long run) is found",
+          db.watch_vs_plan(old, plan) == [("2026-12-31", [("easy", 6.0)], []), ("2027-01-03", [("long", 11.0)], [("long", 8.0)])],
+          str(db.watch_vs_plan(old, plan)))
+    check("watch: a planned run missing on the watch is found",
+          db.watch_vs_plan(good[1:], plan) == [("2026-12-29", [], [("T", None)])])
+    check("watch: nothing of ours on the calendar → no comparison",
+          db.watch_vs_plan([item("2026-12-30", "My own run", 1), {"itemType": "activity", "date": "2026-12-30", "title": "P179 - Easy 6km"}], plan) is None)
+    check("watch: a special workout such as a time trial is left alone",
+          db.watch_vs_plan(good[1:] + [item("2026-12-29", "P179 - 30-min TT — LT2 Calibration", 9)], plan) == [])
+    try:                                    # titles are written in the pusher and read in the brief
+        from garmin_workout_pusher import session_to_workout
+    except ImportError:
+        session_to_workout = None
+    if session_to_workout:
+        specs = [{"type": "easy", "km": 6}, {"type": "long", "km": 8}, {"type": "E+strides", "km": 6}]
+        got = [db.watch_workout(session_to_workout({"type": s["type"], "date": "2026-12-30", "weekday": "Wed", "spec": s}).workoutName) for s in specs]
+        check("watch: the brief can read the titles that the pusher writes", got == [("easy", 6.0), ("long", 8.0), ("E+strides", None)], str(got))
+
+    class _Down:
+        def connectapi(self, path):
+            raise RuntimeError("calendar down")
+    out = io.StringIO()
+    from training_planner import week_plan
+    with contextlib.redirect_stdout(out):
+        db.print_watch_check(_Down(), _d(2026, 12, 28), week_plan(_d(2026, 12, 28)))
+    check("watch: calendar down → says so, the brief goes on", "calendar down" in out.getvalue(), out.getvalue())
+
+
+def v25_load_tests():
+    """v2.5 — how hard a week is, not only how long; one forecast per race."""
+    print("\n── v2.5: hard share of the week, one forecast ──")
+    import contextlib
+    import io
+    from datetime import date as _d, timedelta as _td
+    import race_predictor as rp
+    import race_scoreboard as sb
+    import training_planner as tp
+    from config import ATHLETE as A, VDOT_PACES as P
+    ws = {0: "rest", 1: "quality1", 2: "rest", 3: "quality2", 4: "rest", 5: "easy+strides", 6: "long"}
+    q = lambda k, km: {"quality_km": km, "spec": {"type": k}}
+    presc = {"quality1": q("T", 6), "quality2": q("I", 5), "long_spec": {"m_finish_km": 8}}
+    mixed = tp.hard_share(ws, presc, 8, 11, 38)
+    easy_long = tp.hard_share(ws, {**presc, "long_spec": {"m_finish_km": 0}}, 8, 11, 38)
+    check("load: T + I + a marathon-pace long run in one 38 km week is flagged", bool(tp.hard_warning(mixed)), str(mixed))
+    check("load: the same km with an easy long run is not", tp.hard_warning(easy_long) is None and easy_long < mixed, str(easy_long))
+    check("load: only easy running = 0, a week off = None",
+          tp.hard_share({0: "easy", 6: "long"}, {}, 8, 11, 19) == 0 and tp.hard_share({0: "rest"}, {}, 8, 11, 0) is None)
+    fit = lambda deload=False, m=8: tp.fit_m_finish(ws, {**presc, "long_spec": {"m_finish_km": m}}, 8, 11, 38, deload)
+    check("load: the marathon-pace finish shrinks until the week fits", fit() < 5 and tp.hard_warning(
+        tp.hard_share(ws, {**presc, "long_spec": {"m_finish_km": fit()}}, 8, 11, 38)) is None, str(fit()))
+    calm = {0: "rest", 1: "easy", 3: "easy", 5: "easy", 6: "long"}
+    lm = {"long_spec": {"m_finish_km": 6}}
+    check("load: a calm week keeps its marathon pace, a lighter week keeps half",
+          tp.fit_m_finish(calm, lm, 10, 20, 50, False) == 6 and tp.fit_m_finish(calm, lm, 10, 20, 50, True) == 3)
+    monday = _d(2031, 1, 6)
+    phase = {"name": "x", "phase": "quality", "start": monday, "end": monday + _td(days=27), "weekly_km": [50, 50],
+             "long_weeks": {"2031-01-06": {"km": 14, "m_finish_km": 7}, "2031-01-13": 14},
+             "quality_weeks": {"2031-01-13": {"quality1": {"type": "TT", "km": 5}, }}}       # the second hard day is not named
+    was_phase = tp.get_current_phase
+    try:
+        tp.get_current_phase = lambda d=None: phase
+        own, tt = tp.week_plan(monday), tp.week_plan(monday + _td(days=7))
+        tt_days = [sp.prescribe_day(monday + _td(days=7 + i), tt, pain="none") for i in range(7)] if (sp := __import__("session_prescriber")) else []
+    finally:
+        tp.get_current_phase = was_phase
+    check("load: a marathon-pace finish typed by the runner is never changed", own["prescription"]["long_spec"]["m_finish_km"] == 7)
+    tests = [d for d in tt_days if (d.get("spec") or {}).get("type") == "TT"]
+    five_k = rp.predict_race_time(A["vdot"], 5000) * 60 / 5
+    check("plan: a time trial week has one test, at the pace that VDOT predicts, and no second hard day",
+          len(tests) == 1 and tests[0]["spec"]["pace"][0] < five_k < tests[0]["spec"]["pace"][1]
+          and sum(bool(d.get("quality_km")) for d in tt_days) == 1, str(tests))
+    try:
+        from garmin_workout_pusher import session_to_workout
+        w = session_to_workout(tests[0])
+        check("plan: the time trial reaches the watch as one 5 km step", "Quality TT" in w.workoutName
+              and any(getattr(x, "endConditionValue", 0) == 5000 for x in w.workoutSegments[0].workoutSteps), w.workoutName)
+        import daily_brief as db
+        check("watch: a planned time trial on the watch is not reported as a difference",
+              not db.watch_vs_plan([{"id": 1, "itemType": "workout", "date": tests[0]["date"], "title": w.workoutName},
+                                    {"id": 2, "itemType": "workout", "date": "2031-01-19", "title": "P179 - Long Run 14km"}],
+                                   [tests[0], {"date": "2031-01-19", "spec": {"type": "long", "km": 14}}]))
+    except ImportError:
+        pass
+    # From the second review of v2.5: every tool must know a time trial.
+    import daily_brief as db
+    tt_only = [{"id": 1, "itemType": "workout", "date": "2031-01-14", "title": "P179 - Quality TT — Tue 2031-01-14"}]
+    week = [{"date": "2031-01-14", "spec": {"type": "TT", "km": 5}}, {"date": "2031-01-19", "spec": {"type": "long", "km": 14}}]
+    check("watch: only a time trial on the watch → the missing long run is still found",
+          db.watch_vs_plan(tt_only, week) == [("2031-01-19", [], [("long", 14.0)])], str(db.watch_vs_plan(tt_only, week)))
+    full = [{"date": "2031-01-14", "spec": {"type": "T"}}]
+    eased = [{"date": "2031-01-14", "spec": {"type": "easy", "km": 6}}]
+    on = lambda t: [{"id": 1, "itemType": "workout", "date": "2031-01-14", "title": f"P179 - {t} — Tue 2031-01-14"}]
+    check("watch: the full plan and the week eased for pain are both fine, anything else is not",
+          db.watch_vs_plan(on("Quality T"), full, eased) == [] and db.watch_vs_plan(on("Easy 6km"), full, eased) == []
+          and len(db.watch_vs_plan(on("Easy 12km"), full, eased)) == 1)
+    import jd_rules as jr
+    from config import HR_ZONE_BOUNDS as Z
+    check("plan: a time trial without a pace gets one instead of crashing",
+          len(jr.render_quality({"type": "TT", "km": 5}, 50, P, Z)["spec"]["pace"]) == 2)
+    check("load: half of 5 km marathon pace is 2 km, not 2.5",
+          tp.fit_m_finish(calm, {"long_spec": {"m_finish_km": 5}}, 10, 20, 50, True) == 2)
+    check("brief: a time trial gets the hard-day treadmill tip", '"combo", "TT")' in Path(db.__file__).read_text(encoding="utf-8"))
+    import post_session_analyzer as pa
+    src = Path(pa.__file__).read_text(encoding="utf-8")
+    import re as _re
+    tag = _re.search(r'_tag_match = re.search\(r"(.+?)", _act_name\)', src).group(1)
+    check("post: a run named Quality TT is a time trial, other names as before",
+          _re.search(tag, "P179 - Quality TT — Tue").group(1) == "TT" and _re.search(tag, "P179 - Quality T — Tue").group(1) == "T"
+          and not _re.search(tag, "Quality I had time for"))
+
+    # After the race the weeks step up, they do not jump.
+    today = _d.today()
+    mon = today - _td(days=today.weekday())
+    race = {"date": mon + _td(days=6), "dist_km": 21.0975}
+    ran = {mon - _td(weeks=k): 54.0 for k in range(1, 9)}
+    was_w = tp.run_km_by_week, tp.week_plan
+    try:
+        tp.run_km_by_week = lambda: dict(ran)
+        tp.week_plan = lambda *a, **k: {"km_target": 26}
+        kms = [tp.after_race_km(race, mon + _td(weeks=k)) for k in range(1, 9)]
+    finally:
+        tp.run_km_by_week, tp.week_plan = was_w
+    hist, jumps = {**ran, mon: 26 + 21.1}, []
+    for k, km in enumerate(kms, 1):
+        m = mon + _td(weeks=k)
+        base = sum(hist[m - _td(weeks=j)] for j in range(1, 5)) / 4
+        jumps.append(round(km / base, 2))
+        hist[m] = km
+    check("after a race: easy weeks first, then back up without passing the ACWR cap",
+          kms[0] == 27 and max(jumps) <= 1.3 and kms[-1] == round(54 * 0.8), f"{kms} {jumps}")
+
+    was = rp.load_session_log
+    try:
+        rp.load_session_log = lambda: []
+        with contextlib.redirect_stdout(io.StringIO()):
+            new = rp._run(type("Args", (), {"goal_hm": None, "goal_fm": 240, "json": True})())
+    finally:
+        rp.load_session_log = was
+    check("forecast: a runner with no hard session logged still gets one", "error" not in new
+          and new["predictions"]["hm"] and new["training_estimate"] is None, str(new)[:200])
+    combo = {"quality1": {"quality_km": 6, "spec": {"type": "combo", "parts": [{"kind": "T"}, {"kind": "R"}]}}}
+    check("load: a mixed session counts as hard", tp.hard_share({1: "quality1"}, combo, 8, 11, 30) > 0.3)
+
+    # The season table and the daily plan must describe the same week.
+    import session_prescriber as sp
+    mid = lambda k: sum(P[k]) / 2
+    part_pace = lambda x: sum(x["pace"]) / 2 if x.get("pace") else mid(x.get("kind") or x["type"])
+    off, seen, m = [], 0, _d.today() - _td(days=_d.today().weekday()) + _td(days=7)
+    for _ in range(30):
+        wp = tp.week_plan(m)
+        days = [sp.prescribe_day(m + _td(days=i), wp, pain="none") for i in range(7)]
+        if wp["phase"] not in ("taper", "recovery") and not any(d.get("downgraded") or d["type"] == "race" or d.get("taper_note") for d in days):
+            hard = total = 0.0
+            for d in days:
+                s = d.get("spec") or {}
+                if d.get("quality_km"):
+                    parts = s.get("parts") or [s]
+                    h = d["quality_km"] * sum(part_pace(x) for x in parts) / len(parts)
+                    e = tp.WU_CD_KM * mid("E")
+                else:
+                    mf = s.get("m_finish_km") or 0
+                    h, e = mf * mid("M"), ((s.get("km") or 0) - mf) * mid("E")
+                hard, total = hard + h, total + h + e
+            seen += 1
+            if total and abs(hard / total - wp["hard_share"]) > 0.03:
+                off.append((str(m), wp["hard_share"], round(hard / total, 2)))
+        m += _td(days=7)
+    check("load: season table and daily plan agree on the hard share", not off, f"{seen} weeks, {off[:3]}")
+
+    # One marathon, one time: the training estimate must not change the forecast.
+    was = rp.load_session_log, rp.estimate_current_vdot
+    try:
+        rp.load_session_log = lambda: [{"date": _d.today().isoformat()}]
+        rp.estimate_current_vdot = lambda s: (A["vdot"] + 2, [(_d.today().isoformat(), "Threshold (T)", A["vdot"] + 2, None)])
+        with contextlib.redirect_stdout(io.StringIO()):
+            res = rp._run(type("Args", (), {"goal_hm": None, "goal_fm": 240, "json": True})())
+    finally:
+        rp.load_session_log, rp.estimate_current_vdot = was
+    now = sb.goal_rows({"dist_km": 42.195, "goal_tiers": {"A": 240}})[0]["now"]
+    check("forecast: race_predictor and race_scoreboard give the same marathon time",
+          res["predictions"]["fm_personal"] == now, f"{res['predictions']['fm_personal']} vs {now}")
+
+
 def _hardcode_hits(tools_dir: Path) -> list:
     """AST scan of tool code + config for literals that must come from data:
     HR bpm, pace strings, race names, product brands, date(20xx, …) calls.
@@ -1732,6 +1931,8 @@ def main():
     v20_tests()
     v23_tests()
     v24_tests()
+    v25_tests()
+    v25_load_tests()
 
     passed = sum(1 for _, ok, _ in _RESULTS if ok)
     total  = len(_RESULTS)

@@ -18,9 +18,10 @@ _mcp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skil
 if os.path.isdir(_mcp):
     sys.path.insert(0, _mcp)
 try:
-    from config import (ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS, TRAINING_PHASES,
+    from config import (ATHLETE, VDOT_PACES, HR_ZONE_BOUNDS, TRAINING_PHASES, QUALITY_FLOORS,
                         PHASE_PRESCRIPTIONS, get_current_phase, render_prescription)
-    from jd_rules import long_run_cap
+    from jd_rules import long_run_cap, long_m_finish, render_quality
+    from vdot_math import predict_race_time
     from coach_rules import RULES
     from readiness import active_taper
     from volume_history import run_km_by_week, chronic_km, week_cap_km
@@ -178,17 +179,31 @@ def _build_phase_km(base_start_km: float, target_peak_km: int) -> dict:
     }
 
 
-def after_race_km(race: dict, monday: date) -> int:
-    """Weekly km once the plan has ended: a share of what the runner did before the race."""
+def after_race_km(race: dict, monday: date, race_key: str | None = None) -> int:
+    """Weekly km once the plan has ended: a share of what the runner did before the race, and
+    never more than the ACWR cap allows after the easy weeks (v2.5: 27 → 43 km in one step)."""
     from math import ceil
     from readiness import JD_RECOVERY_KM_PER_DAY
-    from volume_history import run_km_by_week
-    rule, weeks = RULES["after_race"], run_km_by_week()
+    rule, weeks, week = RULES["after_race"], run_km_by_week(), timedelta(weeks=1)
     race_monday = race["date"] - timedelta(days=race["date"].weekday())
-    before = [weeks.get(race_monday - timedelta(weeks=k), 0.0) for k in range(1, rule["weeks_before"] + 1)]
-    recovering = monday <= race["date"] + timedelta(days=ceil((race.get("dist_km") or 0) / JD_RECOVERY_KM_PER_DAY))
-    share = rule["recovery_share"] if recovering else rule["hold_share"]
-    return max(SMALL_WEEK_MIN_KM * 3, round(sum(before) / len(before) * share))
+    this_monday = date.today() - timedelta(days=date.today().weekday())
+    before = [weeks.get(race_monday - k * week, 0.0) for k in range(1, rule["weeks_before"] + 1)]
+    normal = sum(before) / len(before)
+    m = max(this_monday, race_monday - RULES["load"]["prev_weeks"] * week)
+    while m <= race_monday:                                 # weeks still to come count as planned
+        km = week_plan(m, race_key, race["date"])["km_target"] + (race.get("dist_km") or 0) * (m == race_monday)
+        weeks[m] = max(weeks.get(m, 0.0), km)
+        m += week
+    m = race_monday + week
+    while True:
+        recovering = m <= race["date"] + timedelta(days=ceil((race.get("dist_km") or 0) / JD_RECOVERY_KM_PER_DAY))
+        km = normal * (rule["recovery_share"] if recovering else rule["hold_share"])
+        cap = max(RULES["load"]["return_week_km"], int(chronic_km(m, weeks) * RULES["load"]["acwr_max"]))
+        km = max(SMALL_WEEK_MIN_KM * 3, round(min(km, cap)))
+        if m >= monday:
+            return km
+        weeks[m] = weeks.get(m, 0.0) if m < this_monday else max(weeks.get(m, 0.0), km)
+        m += week
 
 
 def _taper_km(weeks_to_race: int, peak_km: int) -> int:
@@ -348,7 +363,7 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
     race_km = {m: sum(r["dist_km"] for r in RACE_TARGETS.values() if m <= r["date"] <= m + timedelta(days=6))
                for m in mondays}
     acwr = projected_acwr([(m, week_plan(m, race_key, race_date)["km_target"], race_km[m]) for m in mondays])
-    over = []
+    over, hard_weeks = [], []
     peak_km = 0
     for w in range(weeks_total):
         week_start = start + timedelta(weeks=w)
@@ -385,6 +400,9 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
         if acwr.get(week_start, 0) > RULES["load"]["acwr_max"] and week_start > today:
             over.append(week_start)
             marker += f"  ⚠️ ACWR {acwr[week_start]}"
+        if hard_warning(wp["hard_share"]) and not race_km[week_start]:
+            hard_weeks.append(week_start)
+            marker += tr(f"  ⚠️ hard {wp['hard_share']:.0%}", f"  ⚠️ หนัก {wp['hard_share']:.0%}")
 
         phase_label = phase_name.replace("_", " ").title()
         print(f"{w+1:<4} {str(week_start):<12} {phase_label:<14} {km:>5}  {qual_str:>8}  "
@@ -401,6 +419,11 @@ def build_plan(race_key: str, target_date: date, num_weeks: int):
                  f"⚠️ {len(over)} สัปดาห์เกินเพดาน ACWR {RULES['load']['acwr_max']} — ปรับ km_weeks ใน training_plan.json")
               if over else tr(f"✅ Every week is under the ACWR cap {RULES['load']['acwr_max']}",
                               f"✅ ทุกสัปดาห์อยู่ใต้เพดาน ACWR {RULES['load']['acwr_max']}"))
+    limit = RULES["intensity"]["hard_share_max"]
+    print(tr(f"⚠️ {len(hard_weeks)} weeks with more than {limit:.0%} of the time hard — lower a typed m_finish_km, or drop a hard day (training_plan.json)",
+             f"⚠️ {len(hard_weeks)} สัปดาห์วิ่งหนักเกิน {limit:.0%} ของเวลา — ลด m_finish_km ที่ใส่เอง หรือลดวันหนัก 1 วัน (training_plan.json)")
+          if hard_weeks else tr(f"✅ No week has more than {limit:.0%} of its time hard",
+                                f"✅ ไม่มีสัปดาห์ไหนวิ่งหนักเกิน {limit:.0%} ของเวลา"))
     print()
 
     # Paces reference
@@ -526,6 +549,70 @@ def _long_override(phase_info: dict | None, monday: date) -> dict | None:
     return dict(v) if isinstance(v, dict) else {"km": v}
 
 
+def hard_share(ws: dict, presc: dict, easy_km: float, long_km: float, km_target: float) -> float | None:
+    """Share of the week's planned running TIME at marathon pace or faster. Warm-up, cool-down and
+    strides count as easy. The km cap cannot see this: two weeks of 40 km can hold very different work."""
+    mid = lambda k: sum(VDOT_PACES[k]) / 2
+    easy = hard = 0.0
+    for t in ws.values():
+        q = (presc.get(t) or {}) if t.startswith("quality") else {}
+        if q.get("quality_km"):
+            spec = q.get("spec") or {}
+            parts = spec.get("parts") or [spec]
+            paces = [sum(p["pace"]) / 2 if p.get("pace") else mid(k if k in VDOT_PACES else "T")
+                     for p in parts for k in [p.get("kind") or p.get("type")]]
+            hard += q["quality_km"] * sum(paces) / len(paces)
+            easy += WU_CD_KM * mid("E")
+        elif t == "long":
+            m = long_m_finish(presc.get("long_spec") or {}, long_km, km_target)
+            hard += m * mid("M")
+            easy += (long_km - m) * mid("E")
+        elif t not in ("rest", "strength"):
+            easy += ((q.get("spec") or {}).get("km") or easy_km) * mid("E")
+    return round(hard / (easy + hard), 2) if easy + hard else None
+
+
+def fit_m_finish(ws: dict, presc: dict, easy_km: float, long_km: float, km_target: float, is_deload: bool) -> float:
+    """Marathon-pace km that this week's long run has room for: half in a lighter week, then
+    shortened until the week is under the hard limit. Less than min_m_km is not worth a pace change."""
+    rule = RULES["intensity"]
+    m = long_m_finish(presc.get("long_spec") or {}, long_km, km_target) * (rule["deload_m_share"] if is_deload else 1)
+    share = lambda km: hard_share(ws, {**presc, "long_spec": {"m_finish_km": km}}, easy_km, long_km, km_target) or 0
+    m = int(m)          # whole km: nobody plans 2.5
+    while m > 0 and share(m) > rule["hard_share_max"]:
+        m -= 1
+    return m if m >= rule["min_m_km"] else 0
+
+
+def _apply_quality_weeks(presc: dict, phase_info: dict | None, monday: date, km_target: float) -> dict:
+    """training_plan.json phase "quality_weeks": {"<Monday>": {"quality1": spec, "quality2": spec}} swaps
+    the hard days of one week. {"type": "TT", "km": 5} = time trial, paced from today's VDOT.
+    The other hard day of a time trial week is easy unless it is named too."""
+    swap = dict(((phase_info or {}).get("quality_weeks") or {}).get(monday.isoformat()) or {})
+    if any(s.get("type") == "TT" for s in swap.values()):
+        for slot in ("quality1", "quality2"):
+            if presc.get(slot):
+                swap.setdefault(slot, {"type": "easy", "km": easy_min_km(km_target)})
+    for slot in ("quality1", "quality2"):           # a time trial written straight into the phase
+        spec = (presc.get(slot) or {}).get("spec") or {}
+        if spec.get("type") == "TT":
+            swap.setdefault(slot, spec)
+    for slot, spec in swap.items():
+        if spec.get("type") == "TT":
+            sec = predict_race_time(ATHLETE["vdot"], spec["km"] * 1000) * 60 / spec["km"]
+            spec = {**spec, "pace": [round(sec * 0.99), round(sec * 1.01)]}
+        presc = {**presc, slot: {**render_quality(spec, km_target, VDOT_PACES, HR_ZONE_BOUNDS, QUALITY_FLOORS), "spec": spec}}
+    return presc
+
+
+def hard_warning(share: float | None) -> str | None:
+    limit = RULES["intensity"]["hard_share_max"]
+    if share is None or share <= limit:
+        return None
+    return tr(f"{share:.0%} of the running time is hard (limit {limit:.0%}): make the long run all easy or drop a hard day",
+              f"เวลาวิ่งหนัก {share:.0%} (เกณฑ์ {limit:.0%}): ให้ long เป็น easy ล้วน หรือลดวันหนักลง 1 วัน")
+
+
 def _long_index(ws: dict) -> int:
     return next(i for i, t in ws.items() if t == "long")
 
@@ -626,7 +713,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
     plan_over = phase_info is None and race_date < monday
     if plan_over:                # v2.4: the taper curve ends at 0 km, so every day after the race said "no training at all"
         phase_name, is_deload, vol_src = "recovery", False, "after_race"
-        km_target = after_race_km({**race, "date": race_date}, monday)
+        km_target = after_race_km({**race, "date": race_date}, monday, race_key)
     elif phase_info and phase_info.get("weekly_km"):
         km_target, is_deload = _phase_week_km(phase_info, monday)
         km_target, load_capped = _acwr_capped(phase_info, monday, km_target)
@@ -675,7 +762,11 @@ def week_plan(monday: date = None, race_key: str | None = None,
     if km_target and long_km > km_target * DAY_SHARE_MAX:
         long_km = max(SMALL_WEEK_MIN_KM, int(km_target * DAY_SHARE_MAX))
 
+    presc = _apply_quality_weeks(presc, phase_info, monday, km_target)
     ws, easy_km, dropped = _fit_week(weekly_structure(q_max), monday, km_target, long_km, presc)
+    if "m_finish_km" not in (override or {}):      # the runner's own number is kept: it only gets a warning
+        presc["long_spec"] = {**(presc.get("long_spec") or {}),
+                              "m_finish_km": fit_m_finish(ws, presc, easy_km, long_km, km_target, is_deload)}
 
     return {
         "week_num":     week_idx + 1,
@@ -683,6 +774,7 @@ def week_plan(monday: date = None, race_key: str | None = None,
         "km_target":    km_target,
         "volume_source": vol_src,
         "load_capped":  load_capped,
+        "hard_share":   hard_share(ws, presc, easy_km, long_km, km_target),
         "is_deload":    is_deload,
         "phase":        phase_name,
         "plan_over":    plan_over,

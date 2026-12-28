@@ -2,6 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), newest first. Every version has a git tag. Entries before 2.0 are partly in Thai.
 
+## [Unreleased]
+
+## [2.5] — 2026-12-28
+
+Why: the plan counted distance but not intensity, so a short week full of hard running looked safe. A review by four points of view (sports science, medicine, data, development) and a second, independent review found the rest.
+
+### Added
+- **The morning brief compares your watch with the plan** for the rest of the week and lists the days that differ. Why: workouts uploaded before the plan changed stay on the watch, so a runner who follows the watch can run on a rest day or do a longer long run than planned. Both the full plan and the week made easier for pain count as right. It only reports; nothing on Garmin is changed.
+- **The plan looks at how hard a week is, not only how long.** When more than 25% of the running time would be at marathon pace or faster, the marathon-pace finish of the long run gets shorter by itself, and lighter weeks keep half of it. A number you typed yourself is kept, and `coach.py season` marks that week. Why: the weekly cap counts km, so a 38 km week with threshold, intervals and a marathon-pace long run looked as safe as 38 easy km. The limits are in `coach_rules.json` → `intensity`.
+- **A time trial can be part of the plan:** `quality_weeks` in `training_plan.json` swaps the hard days of one week. The pace comes from VDOT and the workout goes to the watch.
+
+### Fixed
+- **Two tools gave two finish times for the same marathon.** `race_predictor` used the training estimate and `coach.py race` the confirmed VDOT. Both now use the confirmed VDOT; the training estimate is only shown as a trend.
+- A runner with no hard session logged got no forecast at all. The confirmed VDOT is enough, so there is one now.
+- **After a race the distance could jump from 27 to 43 km in one week**, over the coach's own load cap. It now steps up.
+
+### Prevention
+- Tests for the comparison, including that the brief can read the workout titles that the uploader writes, and that a calendar that is down is reported.
+- Tests that the season table and the daily plan agree on how hard a week is, and that both forecasts give the same time.
+- Tests that every tool knows a time trial: brief, watch comparison, plan and the analysis after the run.
+- `check_before_push.sh` now runs the same 100 made-up runners as GitHub. Before, other runners were tried by hand and the one that failed was missed.
+
 ## [2.4] — 2026-12-27
 
 Why: the coach had only ever been used by one runner. Running it as hundreds of made-up ones, from beginner to 100 km a week, showed where it still assumed that runner. Letting eight of them use it every day for two months showed what a single morning never does. Breaking one thing at a time showed where it stayed silent.
